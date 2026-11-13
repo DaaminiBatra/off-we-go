@@ -23,7 +23,9 @@ MAX_STEPS = 5
 TOOLS_DOC = """Tools (call one at a time):
 - get_day {"day": int}  -> the stops, meals and times for that day (day numbers start at 0)
 - weather {"day": int} -> expected weather that day
-- find_places {"city": str, "theme": str|null, "indoor": bool|null} -> candidate places (ids) not in the plan
+- find_places {"city": str, "query": str|null, "indoor": bool|null} -> places (ids) NOT yet in the plan.
+    query can be a theme (adventure, history, nature, food, art, markets, nightlife, wellness, photography,
+    quirky, hidden_gems) or any word like "museum", "temple", "market", "fort"
 - travel_time {"from_id": str, "to_id": str} -> minutes between two places in the plan
 - edit_plan {"ops": [ ... ]} -> re-plans with the optimizer and returns what changed. Ops:
     {"op":"remove","place_id":..} | {"op":"add","place_id":..,"day":n} | {"op":"move","place_id":..,"day":n}
@@ -126,11 +128,23 @@ async def run_tool(name: str, args: dict, state: dict, city_places) -> dict:
         cid = next((c["id"] for c in plan["cities"] if c["name"].lower() == city or c["id"] == city), plan["cities"][0]["id"])
         places, rests, _ = await city_places(cid)
         planned = {i["place"]["id"] for d in plan["days"] for i in d["items"] if i["type"] == "place"}
-        theme = args.get("theme")
-        out = [p for p in places if p["id"] not in planned
-               and (not theme or p.get("themes", {}).get(theme, 0) >= 0.5)
-               and (args.get("indoor") is None or bool(p.get("indoor")) == bool(args["indoor"]))]
-        return {"places": [{"id": p["id"], "name": p["name"], "category": p.get("category"),
+        q = str(args.get("query") or args.get("theme") or "").lower().strip()
+        q = q[:-1] if q.endswith("s") and len(q) > 4 else q  # museums -> museum
+
+        def matches(p):
+            if not q:
+                return True
+            if p.get("themes", {}).get(q, 0) >= 0.5:
+                return True
+            text = f"{p.get('name', '')} {p.get('category', '')} {p.get('blurb', '')}".lower()
+            return q in text
+
+        free = [p for p in places if p["id"] not in planned
+                and (args.get("indoor") is None or bool(p.get("indoor")) == bool(args["indoor"]))]
+        out = [p for p in free if matches(p)]
+        note = None if out else f"Nothing matched '{q}'; here are other places not in the plan."
+        out = out or free
+        return {"note": note, "places": [{"id": p["id"], "name": p["name"], "category": p.get("category"),
                             "indoor": p.get("indoor"), "hours": p.get("hours")} for p in out[:8]],
                 "restaurants": [{"id": r["id"], "name": r["name"], "meals": r.get("meals")} for r in rests[:6]]}
     if name == "travel_time":

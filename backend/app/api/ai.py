@@ -89,9 +89,15 @@ async def whats_on(city_id: str, start: dt.date, end: dt.date):
         try:
             out = await llm.generate_json(EVENTS_PROMPT.format(
                 city=city["name"], country=country_by_code(city["country"])["name"], start=start, end=end))
-            names = {e["name"].lower() for e in events}
+            generic = {"festival", "jaipur", "bangkok", "rishikesh", "mussoorie", "international", "annual", "celebration"}
+
+            def words(name: str) -> set[str]:
+                return {w for w in name.lower().replace("(", " ").replace(")", " ").split() if len(w) >= 4} - generic
+
+            seen = [words(e["name"]) for e in events]
             for e in (out.get("events") or [])[:6]:
-                if isinstance(e, dict) and e.get("name") and e["name"].lower() not in names:
+                if isinstance(e, dict) and e.get("name") and not any(words(e["name"]) & w for w in seen):
+                    seen.append(words(e["name"]))
                     events.append({"name": str(e["name"])[:80], "when": str(e.get("when", ""))[:60],
                                    "what": str(e.get("what", ""))[:200], "source": "ai"})
         except Exception as exc:
