@@ -100,23 +100,28 @@ def allocate_days(n_days: int, weights: list[float]) -> list[int]:
     return alloc
 
 
+def diet_ok(r: dict, food_pref: str) -> bool:
+    veg = r.get("veg", "unknown")
+    if food_pref == "veg":
+        return veg in ("pure_veg", "veg_friendly", "unknown")
+    if food_pref == "jain":
+        return veg == "pure_veg"
+    return True
+
+
 def restaurant_filter(rests: list[dict], food_pref: str, tier: str) -> list[dict]:
+    """Diet is a hard rule; price tier is a preference that relaxes if options run thin."""
+    strict = [r for r in rests if diet_ok(r, food_pref)]
+    if food_pref == "jain" and sum(1 for r in strict if r.get("jain_ok")) >= 2:
+        strict = [r for r in strict if r.get("jain_ok")]
     allowed_tiers = TIER_ALLOWED[tier]
-    out = []
-    for r in rests:
-        veg = r.get("veg", "unknown")
-        if food_pref == "veg" and veg not in ("pure_veg", "veg_friendly", "unknown"):
-            continue
-        if food_pref == "jain" and veg != "pure_veg":
-            continue
-        if r.get("tier", "mid") not in allowed_tiers and r.get("tier") != "any":
-            continue
-        out.append(r)
-    if food_pref == "jain" and any(r.get("jain_ok") for r in out):
-        out = [r for r in out if r.get("jain_ok")]
-    if len(out) < 2:  # never leave a city with no food options - relax tier first
-        out = [r for r in rests if (food_pref not in ("veg", "jain") or r.get("veg") in ("pure_veg", "veg_friendly", "unknown"))] or rests
-    return out
+    tiered = [r for r in strict if r.get("tier", "mid") in allowed_tiers or r.get("tier") == "any"]
+    if len(tiered) >= 2:
+        return tiered
+    if strict:
+        return strict  # fewer options, but never food the traveller can't eat
+    # nothing at all fits (very rare): fall back to vegetarian-friendly, then anything
+    return [r for r in rests if diet_ok(r, "veg")] or rests
 
 
 def _with_prices(rests: list[dict], currency: str, tier: str = "mid") -> list[dict]:
@@ -571,6 +576,26 @@ async def _build_day(ctx: DayContext, res: DayResult, city: dict, req: TripReque
         else:
             depart_from = t_prev_end
             arrive = max(v.arrive if not frozen else 0, t_prev_end + tmin)
+        stay = (int(v.ref.get("duration", 60)) if v.kind == "place" else MEAL_SERVICE[v.meal])
+        week = parse_opening_hours(v.ref.get("hours"))
+        shortened = False
+        if v.kind == "place" and not frozen and v.ref["id"] not in done_ids:
+            # Recomputed times can drift from the solver's (e.g. after a restaurant swap).
+            # Never leave a stop running past closing: wait a little for opening,
+            # trim the visit if most of it still fits, otherwise drop it.
+            ivs = intervals_on(week, ctx.weekday, default=(0, 1440))
+            cur_iv = next(((a, b) for a, b in ivs if a <= arrive < b), None)
+            if cur_iv is None:
+                later = next(((a, b) for a, b in ivs if a > arrive), None)
+                if later and later[0] - arrive <= 45:
+                    arrive, cur_iv = later[0], later
+            if cur_iv and arrive + stay > cur_iv[1]:
+                if cur_iv[1] - arrive >= 0.6 * stay:
+                    stay, shortened = cur_iv[1] - arrive, True
+                else:
+                    cur_iv = None
+            if cur_iv is None:
+                continue  # dropped: it shows up under "more places" instead
         km = leg_km(pos, pt, mode)
         fare = per_km.get(mode, 0) * km / (max(1, min(group, 4)) if mode in ("cab", "car") else 1)
         if tmin > 0:
@@ -578,9 +603,7 @@ async def _build_day(ctx: DayContext, res: DayResult, city: dict, req: TripReque
                           "start": fmt_minutes(depart_from), "estimate": approx or mode == "public",
                           "cost": fxp.round_money(fare, cur)})
             spend_local["local_transport"] += fare
-        stay = (int(v.ref.get("duration", 60)) if v.kind == "place" else MEAL_SERVICE[v.meal])
-        warnings = []
-        week = parse_opening_hours(v.ref.get("hours"))
+        warnings = ["Shortened a little so you're out before it closes."] if shortened else []
         if not any(s <= arrive and arrive + stay <= e for s, e in intervals_on(week, ctx.weekday, default=(0, 1440))):
             warnings.append("Might be closed at this time - check before you go.")
         if v.kind == "place":

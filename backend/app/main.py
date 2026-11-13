@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from .api.ai import router as ai_router
+from .api.evaluation import router as eval_router
 from .api.groups import router as groups_router
 from .api.routes import router
 from .config import settings
@@ -38,6 +39,7 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(groups_router)
 app.include_router(ai_router)
+app.include_router(eval_router)
 
 log = logging.getLogger("offwego")
 

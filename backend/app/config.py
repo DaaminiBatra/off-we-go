@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 
@@ -35,3 +36,8 @@ class Settings:
 
 
 settings = Settings()
+
+
+# Set inside the evaluation harness: use distance-based travel times and climate
+# normals instead of live APIs, so runs are fast, reproducible and quota-free.
+OFFLINE: ContextVar[bool] = ContextVar("offline", default=False)

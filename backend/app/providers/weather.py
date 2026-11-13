@@ -12,7 +12,7 @@ import hashlib
 import logging
 
 from .. import db
-from ..config import settings
+from ..config import OFFLINE, settings
 from ..data.catalog import CLIMATE
 from .http import request_json
 
@@ -55,7 +55,7 @@ async def daily_weather(city_id: str, lat: float, lng: float, dates: list[dt.dat
     if not dates:
         return []
     fallback = [climate_day(city_id, lat, d) for d in dates]
-    if settings.force_demo:
+    if settings.force_demo or OFFLINE.get():
         return fallback
     key = f"wx:{round(lat, 2)}:{round(lng, 2)}:{dates[0]}:{dates[-1]}"
     cached = await db.cache_get(key)

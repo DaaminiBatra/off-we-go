@@ -14,6 +14,7 @@ export function Header() {
       <nav className="flex items-center gap-1 text-sm font-semibold">
         <Link to="/plan" className="px-3 py-2 rounded-lg hover:bg-paper-deep">Plan a trip</Link>
         <Link to="/friends" className="px-3 py-2 rounded-lg hover:bg-paper-deep hidden sm:block">Plan with friends</Link>
+        <Link to="/results" className="px-3 py-2 rounded-lg hover:bg-paper-deep hidden md:block">How well it plans</Link>
       </nav>
     </header>
   )

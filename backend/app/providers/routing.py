@@ -13,7 +13,7 @@ import json
 import logging
 
 from .. import db
-from ..config import settings
+from ..config import OFFLINE, settings
 from ..services.geo import haversine_km
 from .http import UpstreamError, request_json
 
@@ -78,7 +78,7 @@ async def travel_matrix(points: list[tuple[float, float]], mode: str, city_id: s
     n = len(points)
     est = [[leg_minutes_estimate(points[i], points[j], mode, city_id) for j in range(n)] for i in range(n)]
     profile = ORS_PROFILE.get(mode)
-    if not settings.live_routing or profile is None or n < 2 or n > 50:
+    if not settings.live_routing or OFFLINE.get() or profile is None or n < 2 or n > 50:
         return est, True
     key = _key("orsm:", {"p": [(round(a, 5), round(b, 5)) for a, b in points], "m": profile})
     cached = await db.cache_get(key)
@@ -105,7 +105,7 @@ async def travel_matrix(points: list[tuple[float, float]], mode: str, city_id: s
 async def route_geometry(points: list[tuple[float, float]], mode: str) -> list[list[float]] | None:
     """Road geometry [[lng, lat], ...] for a day's route, or None (UI draws curves)."""
     profile = ORS_PROFILE.get(mode)
-    if not settings.live_routing or profile is None or len(points) < 2:
+    if not settings.live_routing or OFFLINE.get() or profile is None or len(points) < 2:
         return None
     key = _key("orsd:", {"p": [(round(a, 5), round(b, 5)) for a, b in points], "m": profile})
     cached = await db.cache_get(key)
