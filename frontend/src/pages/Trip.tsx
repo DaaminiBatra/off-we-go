@@ -7,6 +7,7 @@ import { Mountains, RouteDivider } from '../components/doodles'
 import BudgetPanel from '../components/trip/BudgetPanel'
 import { ChatButton, ChatDrawer, LivePanel, PlanB, StoryModal, SurpriseCard, WhatsOn } from '../components/trip/Extras'
 import Timeline, { type TimelineActions } from '../components/trip/Timeline'
+import { PosterModal, TripOverview } from '../components/trip/Overview'
 import { Button, Chip, Note } from '../components/ui'
 import { api } from '../lib/api'
 import { dayColor, duration, prettyDate, WEATHER } from '../lib/format'
@@ -90,6 +91,7 @@ export default function TripPage() {
   const [copied, setCopied] = useState(false)
   const [storyOpen, setStoryOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
+  const [posterOpen, setPosterOpen] = useState(false)
 
   useEffect(() => {
     if (!id || current?.plan.id === id) return
@@ -225,6 +227,8 @@ export default function TripPage() {
         </div>
       )}
 
+      <div className="mt-6"><TripOverview plan={plan} onPoster={() => setPosterOpen(true)} /></div>
+
       {/* day tabs */}
       <div className="mt-7 -mx-5 px-5 overflow-x-auto" role="tablist" aria-label="Days">
         <div className="flex gap-2 pb-2 min-w-max">
@@ -303,7 +307,7 @@ export default function TripPage() {
               <DayMap day={day} activeId={activeId} onPick={(pid) => {
                 setActiveId(pid)
                 document.getElementById(`item-${pid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              }} />
+              }} onPlayStop={setActiveId} />
             </Suspense>
           </div>
           <div className="hidden lg:block space-y-6"><BudgetPanel plan={plan} /><WhatsOn plan={plan} /></div>
@@ -322,6 +326,7 @@ export default function TripPage() {
           onAdd={(pid) => { setAdding(false); edit((r) => { scrub(r.overrides, pid); (r.overrides.pinned[d] ??= []).push(pid) }, undefined, `Added to Day ${d + 1}.`) }} />}
       </AnimatePresence>
       <AnimatePresence>{toast && <Toast msg={toast} onClose={() => setToast(null)} />}</AnimatePresence>
+      <AnimatePresence>{posterOpen && <PosterModal plan={plan} onClose={() => setPosterOpen(false)} />}</AnimatePresence>
       <AnimatePresence>{storyOpen && <StoryModal plan={plan} onClose={() => setStoryOpen(false)} />}</AnimatePresence>
       {!chatOpen && <ChatButton onClick={() => setChatOpen(true)} />}
       <AnimatePresence>

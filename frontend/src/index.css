@@ -100,3 +100,13 @@ h1, h2, h3 { line-height: 1.12; margin: 0; }
     scroll-behavior: auto !important;
   }
 }
+
+/* trip overview map: routes draw themselves in, stickers pop */
+.ow-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ow-draw 0.9s ease-out forwards; animation-delay: var(--d, 0s); }
+.ow-pop { opacity: 0; transform-box: fill-box; transform-origin: center; animation: ow-pop 0.45s cubic-bezier(.3,1.6,.5,1) forwards; animation-delay: var(--d, 0s); }
+@keyframes ow-draw { to { stroke-dashoffset: 0; } }
+@keyframes ow-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .ow-draw { animation: none; stroke-dashoffset: 0; }
+  .ow-pop { animation: none; opacity: 1; }
+}

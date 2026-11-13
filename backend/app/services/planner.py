@@ -262,6 +262,10 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
                 # head home in the evening; long journeys home end the last day earlier
                 end = min(end, 1110 if return_leg["minutes"] > 360 else 1260)
                 return_leg["day"] = td
+                dep = dt.datetime.combine(d, dt.time(end // 60, end % 60))
+                arr = arrival_local(dep, return_leg["minutes"], c["tz"], origin["tz"])
+                return_leg["depart_local"] = dep.strftime("%a %d %b, %H:%M")
+                return_leg["arrive_local"] = arr.strftime("%a %d %b, %H:%M")
             live = ov.live.get(td)
             day_wx = wx[k]
             day_max_act, day_max_hi = max_act, max_hi
