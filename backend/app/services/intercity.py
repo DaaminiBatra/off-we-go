@@ -18,6 +18,9 @@ MODE_ICON = {"flight": "✈️", "train": "🚆", "bus": "🚌", "car": "🚗", 
 def choose_mode(km: float, same_country: bool, transport_pref: str) -> str:
     if not same_country or km > 1200:
         return "flight"
+    road_hours = km * 1.35 / 48
+    if road_hours > 9:  # nobody wants a 10+ hour cab ride: train for public-transport fans, else fly
+        return "train" if transport_pref in ("public", "walking") else "flight"
     if km > 600:
         return "train" if transport_pref in ("public", "walking") else "flight"
     if transport_pref == "car":

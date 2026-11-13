@@ -260,6 +260,8 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
                 # head home in the evening; long journeys home end the last day earlier
                 end = min(end, 1110 if return_leg["minutes"] > 360 else 1260)
                 return_leg["day"] = td
+            if start >= end:  # e.g. arriving late at night: nothing to plan that day
+                start = end
             meals = ov.meals_by_day.get(td, req.meals_default)
             meal_windows = [(m, c["cinfo"]["meal_times"][m]) for m in meals
                             if c["cinfo"]["meal_times"][m][1] >= start and c["cinfo"]["meal_times"][m][0] <= end]

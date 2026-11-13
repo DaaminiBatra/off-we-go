@@ -212,8 +212,9 @@ def solve_city(
 
     for v, d in enumerate(days):
         base = v * 1440
-        time_dim.CumulVar(routing.Start(v)).SetRange(base + d.start, base + d.end)
-        time_dim.CumulVar(routing.End(v)).SetRange(base + d.start, base + d.end)
+        lo, hi = base + min(d.start, d.end), base + d.end
+        time_dim.CumulVar(routing.Start(v)).SetRange(lo, hi)
+        time_dim.CumulVar(routing.End(v)).SetRange(lo, hi)
         routing.AddVariableMinimizedByFinalizer(time_dim.CumulVar(routing.Start(v)))
 
     for k, nd in enumerate(nodes):

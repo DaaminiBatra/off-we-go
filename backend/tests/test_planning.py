@@ -82,3 +82,19 @@ async def test_edits_exclude_pin_and_order():
     plan3 = await plan_trip(TripRequest(**base, overrides=Overrides(day_orders={0: order})))
     got = [i["place"]["id"] for i in plan3["days"][0]["items"] if i["type"] == "place"]
     assert got == order and plan3["days"][0]["frozen"]
+
+
+def test_long_road_trips_become_flights_or_trains():
+    a = {"name": "Delhi", "lat": 28.61, "lng": 77.21, "country": "IN"}
+    b = {"name": "Udaipur", "lat": 24.58, "lng": 73.71, "country": "IN"}
+    assert leg_estimate(a, b, "cab", 4)["mode"] == "flight"
+    assert leg_estimate(a, b, "public", 4)["mode"] == "train"
+
+
+@pytest.mark.asyncio
+async def test_overnight_arrival_day_does_not_crash():
+    # Delhi -> Bangkok by flight leaving 07:30; a 1-day trip with a late start must still plan
+    req = TripRequest(cities=["bangkok"], country="TH", days=1, budget_max=80000, pace="relaxed",
+                      start_date=dt.date(2027, 1, 15))
+    plan = await plan_trip(req)
+    assert len(plan["days"]) == 1
