@@ -39,3 +39,7 @@ def route_urls(points: list[tuple[float, float]], mode: str) -> list[str]:
         urls.append("https://www.google.com/maps/dir/?" + urlencode(params))
         i += per_link - 1  # next link starts where this one ended
     return urls
+
+
+def restaurants_near_url(lat: float, lng: float) -> str:
+    return "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": f"restaurants near {lat},{lng}"})

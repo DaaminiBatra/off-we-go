@@ -47,7 +47,12 @@ def heuristic_tags(raw: dict) -> dict:
     tags = raw.get("tags", {})
     themes = {t: 0.0 for t in THEMES}
     duration, indoor, category = 60, False, "sight"
-    for key, val, scores, dur, ind, cat in _RULES:
+    preset = raw.get("preset")
+    if preset:  # e.g. Wikipedia fallback already classified the place
+        for k, v in preset["themes"].items():
+            themes[k] = v
+        duration, indoor, category = preset["duration"], preset["indoor"], preset["category"]
+    for key, val, scores, dur, ind, cat in ([] if preset else _RULES):
         if key in tags and (val is None or tags[key] == val):
             for k, v in scores.items():
                 themes[k] = max(themes[k], v)
@@ -81,6 +86,7 @@ For EACH place below return an object with:
   crowd (0..1), indoor (bool), popularity (0..1 how famous for tourists),
   cost (typical entry fee per adult in {currency}, 0 if free),
   golden ("sunrise" | "sunset" | null - only if it is a classic sunrise/sunset spot),
+  hours (typical opening hours in OpenStreetMap opening_hours syntax like "Mo-Su 09:00-17:00", or null if unsure),
   blurb (one friendly sentence, max 18 words, no made-up facts).
 Return JSON: {{"places": [ ... ]}}.
 Places:
@@ -116,6 +122,8 @@ async def tag_places(raw_places: list[dict], city: str, country: str, currency: 
                 if pid not in base:
                     continue
                 clean = _clean(t)
+                if base[pid].get("hours_verified"):
+                    clean.pop("hours", None)
                 base[pid].update(clean)
                 await db.cache_set(f"tag:{pid}", clean, ttl_hours=24 * 90)
         except Exception as exc:
@@ -143,6 +151,9 @@ def _clean(t: dict) -> dict:
         "golden": t.get("golden") if t.get("golden") in ("sunrise", "sunset") else None,
         "ai_tagged": True,
     }
+    from .hours import parse_opening_hours
+    if isinstance(t.get("hours"), str) and parse_opening_hours(t["hours"]) is not None:
+        out["hours"] = t["hours"]  # AI estimate - still shown as "hours unverified"
     if isinstance(t.get("blurb"), str) and t["blurb"].strip():
         out["blurb"] = t["blurb"].strip()[:160]
     return out

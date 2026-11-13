@@ -45,7 +45,7 @@ export interface PublicPlace {
 
 export interface Restaurant {
   id: string; name: string; lat: number; lng: number; cuisine: string; veg: string; tier: Tier
-  cost: number; cost_estimated: boolean; currency: string; blurb: string; maps_url: string
+  cost: number; cost_estimated: boolean; currency: string; blurb: string; maps_url: string; generic?: boolean
 }
 
 export type DayItem =

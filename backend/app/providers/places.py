@@ -16,6 +16,7 @@ from ..data.catalog import city_by_id, country_by_code
 from ..data.demo_places import DEMO_CITIES
 from ..services.tagging import heuristic_tags, tag_places
 from .http import request_json
+from .wiki_places import wiki_attractions
 
 log = logging.getLogger(__name__)
 
@@ -125,13 +126,20 @@ async def get_city_places(city_id: str) -> tuple[list[dict], list[dict], str]:
             return ([p for p in stored if p["kind"] == "attraction"],
                     [p for p in stored if p["kind"] == "restaurant"], "osm")
         country = country_by_code(city["country"])
+        raw, food = [], []
         try:
-            raw, food = await fetch_osm(city)
+            raw, food = await asyncio.wait_for(fetch_osm(city), 35)
         except Exception as exc:
-            log.warning("OSM fetch failed for %s: %s", city_id, exc)
-            raise LiveDataUnavailable(city["name"]) from exc
+            log.warning("OSM fetch failed for %s, trying Wikipedia: %s", city_id, exc)
+        if len(raw) < 6:
+            try:
+                raw = await wiki_attractions(city["lat"], city["lng"])
+            except Exception as exc:
+                log.warning("Wikipedia fallback failed for %s: %s", city_id, exc)
         if not raw:
             raise LiveDataUnavailable(city["name"])
+        if len(food) < 3:
+            food = food + nearby_food_slots(raw)
         # Plan right away with quick rule-based tags; Gemini refines them in the background
         quick = [heuristic_tags(r) for r in raw]
         await db.store_places(city_id, quick + food)
@@ -139,6 +147,21 @@ async def get_city_places(city_id: str) -> tuple[list[dict], list[dict], str]:
         _background.add(task)
         task.add_done_callback(_background.discard)
         return quick, food, "osm"
+
+
+def nearby_food_slots(attractions: list[dict], n: int = 8) -> list[dict]:
+    """When no restaurant data is available, offer honest 'eat near X' slots that open a
+    Google Maps restaurant search around that spot instead of inventing restaurant names."""
+    out = []
+    for a in attractions[:n]:
+        out.append({
+            "id": f"near-{a['id']}", "kind": "restaurant", "generic": True,
+            "name": f"Local food near {a['name']}", "lat": a["lat"], "lng": a["lng"],
+            "cuisine": "Pick any spot nearby", "veg": "unknown", "jain_ok": False, "tier": "any",
+            "cost": None, "hours": "Mo-Su 07:00-23:00", "meals": ["breakfast", "lunch", "dinner", "cafe"],
+            "blurb": "",
+        })
+    return out
 
 
 async def _refine_tags(city_id: str, raw: list[dict], food: list[dict], city_name: str, country: dict) -> None:

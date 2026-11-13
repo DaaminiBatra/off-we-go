@@ -125,4 +125,11 @@ async def debug_osm():
             out[url] = {"status": r.status_code, "secs": round(time.monotonic() - t, 1), "body": r.text[:160]}
         except Exception as exc:
             out[url] = {"error": f"{type(exc).__name__}: {exc}"[:200], "secs": round(time.monotonic() - t, 1)}
+    t = time.monotonic()
+    try:
+        from ..providers.wiki_places import wiki_attractions
+        found = await asyncio.wait_for(wiki_attractions(24.5854, 73.7125), 15)
+        out["wikipedia"] = {"ok": True, "places": len(found), "secs": round(time.monotonic() - t, 1)}
+    except Exception as exc:
+        out["wikipedia"] = {"error": f"{type(exc).__name__}: {exc}"[:200]}
     return {"mirrors": out, "last_errors": pl.LAST_OSM_ERRORS}

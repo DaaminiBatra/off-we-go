@@ -148,7 +148,7 @@ function MealCard({ it, restaurants, actions, active, onHover }: {
       </p>
       <div className="flex flex-wrap items-center gap-3 mt-1.5 text-sm">
         <a href={r.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline decoration-marigold decoration-2 underline-offset-4">
-          Open in Google Maps<ExternalLink size={13} />
+          {r.generic ? 'Find restaurants nearby' : 'Open in Google Maps'}<ExternalLink size={13} />
         </a>
         {options.length > 0 && (
           <label className="inline-flex items-center gap-1.5">

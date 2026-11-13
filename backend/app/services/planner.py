@@ -25,7 +25,7 @@ from ..providers.weather import daily_weather
 from ..schemas import TripRequest
 from .hours import fmt_minutes, intervals_on, parse_opening_hours
 from .intercity import arrival_local, leg_estimate
-from .maps_links import place_url, route_urls
+from .maps_links import place_url, restaurants_near_url, route_urls
 from .optimizer import (HIGH_EFFORT, MEAL_SERVICE, Candidate, DayContext, DayResult,
                         Visit, consecutive_high_effort, solve_city)
 from .scoring import THEME_LABELS, avoided, preference_score, top_matching_themes
@@ -108,7 +108,7 @@ def restaurant_filter(rests: list[dict], food_pref: str, tier: str) -> list[dict
             continue
         if food_pref == "jain" and veg != "pure_veg":
             continue
-        if r.get("tier", "mid") not in allowed_tiers:
+        if r.get("tier", "mid") not in allowed_tiers and r.get("tier") != "any":
             continue
         out.append(r)
     if food_pref == "jain" and any(r.get("jain_ok") for r in out):
@@ -118,11 +118,11 @@ def restaurant_filter(rests: list[dict], food_pref: str, tier: str) -> list[dict
     return out
 
 
-def _with_prices(rests: list[dict], currency: str) -> list[dict]:
+def _with_prices(rests: list[dict], currency: str, tier: str = "mid") -> list[dict]:
     table = MEAL_PRICE.get(currency, MEAL_PRICE["INR"])
     for r in rests:
         if not r.get("cost"):
-            r["cost"] = table[r.get("tier", "mid")]
+            r["cost"] = table[tier if r.get("tier") in (None, "any") else r["tier"]]
             r["cost_estimated"] = True
     return rests
 
@@ -163,7 +163,7 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
             p["score"] = preference_score(p, weights, req.niche, req.travellers)
             scored.append(p)
         scored.sort(key=lambda p: p["score"], reverse=True)
-        rests = _with_prices(restaurant_filter(rests, req.food_pref, req.meal_tier), c["currency"])
+        rests = _with_prices(restaurant_filter(rests, req.food_pref, req.meal_tier), c["currency"], req.meal_tier)
         city_data.append({"city": c, "places": scored, "rests": rests, "source": source,
                           "avoided": dropped_by_avoid})
 
@@ -563,7 +563,9 @@ async def _build_day(ctx: DayContext, res: DayResult, city: dict, req: TripReque
                                          "tier": r.get("tier", "mid"), "cost": r.get("cost", 0),
                                          "cost_estimated": r.get("cost_estimated", False),
                                          "currency": cur, "blurb": r.get("blurb", ""),
-                                         "maps_url": place_url(r["name"], r["lat"], r["lng"])},
+                                         "generic": bool(r.get("generic")),
+                                         "maps_url": restaurants_near_url(r["lat"], r["lng"]) if r.get("generic")
+                                         else place_url(r["name"], r["lat"], r["lng"])},
                           "warnings": warnings})
         t_prev_end = arrive + stay
         pos = pt
