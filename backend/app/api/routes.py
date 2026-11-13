@@ -148,6 +148,7 @@ async def debug_llm():
     try:
         out = await llm.generate_json('Return JSON {"ok": true, "city": "Udaipur"}')
         return {"available": True, "ok": True, "reply": out, "secs": round(time.monotonic() - t, 1),
-                "models": getattr(llm, "models", [])}
+                "models": getattr(llm, "models", []),
+                "answered_by": getattr(llm, "last_model", None)}
     except Exception as exc:
         return {"available": True, "ok": False, "error": str(exc)[:400], "models": getattr(llm, "models", [])}

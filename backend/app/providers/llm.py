@@ -35,11 +35,14 @@ class GeminiProvider:
     """Gemini via REST. Retries with backoff; walks a list of free-tier models."""
 
     available = True
+    _working: str | None = None  # shared across instances: last model that answered
+    last_model: str | None = None
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     def __init__(self, api_key: str, model: str):
         self.api_key = api_key
-        self.models = list(dict.fromkeys([model, "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]))
+        self.models = list(dict.fromkeys([model, "gemini-2.5-flash", "gemini-flash-latest",
+                                          "gemini-2.5-flash-lite", "gemini-flash-lite-latest"]))
         self._sem = asyncio.Semaphore(2)  # stay well inside free-tier RPM
 
     async def generate_json(self, prompt: str, *, images: list[tuple[str, str]] | None = None) -> Any:
@@ -52,12 +55,17 @@ class GeminiProvider:
         }
         last: Exception | None = None
         async with self._sem:
-            for model in self.models:
+            # Try the model that worked last time first; fail over quickly (free-tier
+            # quotas differ per model, and a refused model shouldn't cost a minute).
+            order = sorted(self.models, key=lambda m: m != GeminiProvider._working)
+            for model in order:
                 try:
                     data = await request_json(
                         "POST", self.URL.format(model=model), json=body,
-                        headers={"x-goog-api-key": self.api_key}, retries=3, backoff=2.0)
+                        headers={"x-goog-api-key": self.api_key}, retries=1, backoff=1.0)
                     text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    GeminiProvider._working = model
+                    self.last_model = model
                     return _parse_json(text)
                 except (UpstreamError, KeyError, IndexError, ValueError) as exc:
                     last = exc
