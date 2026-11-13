@@ -27,6 +27,10 @@ async def test_live_city_plans_fast_with_quick_tags(monkeypatch):
     monkeypatch.setattr(places, "settings", SimpleNamespace(live_places=True, force_demo=False))
     monkeypatch.setattr(places, "fetch_osm", fake_fetch)
     monkeypatch.setattr(places, "tag_places", fake_tag)
+
+    async def no_wiki(*a, **k):  # keep the test offline: CI has internet, Wikipedia would answer
+        return []
+    monkeypatch.setattr(places, "wiki_attractions", no_wiki)
     from app.db import init_db
     await init_db()
     attractions, rests, source = await places.get_city_places("udaipur")
