@@ -133,7 +133,8 @@ async def get_city_places(city_id: str) -> tuple[list[dict], list[dict], str]:
             log.warning("OSM fetch failed for %s, trying Wikipedia: %s", city_id, exc)
         if len(raw) < 6:
             try:
-                raw = await wiki_attractions(city["lat"], city["lng"])
+                wiki = await wiki_attractions(city["lat"], city["lng"])
+                raw = wiki if len(wiki) > len(raw) else raw  # never throw away what OSM found
             except Exception as exc:
                 log.warning("Wikipedia fallback failed for %s: %s", city_id, exc)
         if not raw:
