@@ -133,3 +133,21 @@ async def debug_osm():
     except Exception as exc:
         out["wikipedia"] = {"error": f"{type(exc).__name__}: {exc}"[:200]}
     return {"mirrors": out, "last_errors": pl.LAST_OSM_ERRORS}
+
+
+@router.get("/debug/llm")
+async def debug_llm():
+    """Diagnostics: does the configured LLM answer? Returns no secrets."""
+    import time
+
+    from ..providers.llm import get_llm
+    llm = get_llm()
+    if not llm.available:
+        return {"available": False}
+    t = time.monotonic()
+    try:
+        out = await llm.generate_json('Return JSON {"ok": true, "city": "Udaipur"}')
+        return {"available": True, "ok": True, "reply": out, "secs": round(time.monotonic() - t, 1),
+                "models": getattr(llm, "models", [])}
+    except Exception as exc:
+        return {"available": True, "ok": False, "error": str(exc)[:400], "models": getattr(llm, "models", [])}
