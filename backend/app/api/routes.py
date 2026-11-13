@@ -104,3 +104,25 @@ async def city_places(city_id: str):
                                                "duration", "cost", "indoor", "hours")} for p in places],
             "restaurants": [{k: r.get(k) for k in ("id", "name", "lat", "lng", "cuisine", "veg", "tier",
                                                     "cost", "meals", "hours")} for r in rests]}
+
+
+@router.get("/debug/osm")
+async def debug_osm():
+    """Diagnostics: can this server reach the public OpenStreetMap (Overpass) mirrors?
+    Uses a tiny query and returns no secrets."""
+    import asyncio
+    import time
+
+    from ..providers import places as pl
+    from ..providers.http import client
+
+    q = '[out:json][timeout:10];node["tourism"="museum"](around:2000,26.9124,75.7873);out 3;'
+    out = {}
+    for url in pl.OVERPASS_URLS:
+        t = time.monotonic()
+        try:
+            r = await asyncio.wait_for(client().post(url, data={"data": q}), 15)
+            out[url] = {"status": r.status_code, "secs": round(time.monotonic() - t, 1), "body": r.text[:160]}
+        except Exception as exc:
+            out[url] = {"error": f"{type(exc).__name__}: {exc}"[:200], "secs": round(time.monotonic() - t, 1)}
+    return {"mirrors": out, "last_errors": pl.LAST_OSM_ERRORS}

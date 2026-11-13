@@ -25,6 +25,7 @@ OVERPASS_URLS = ["https://overpass-api.de/api/interpreter",
 OVERPASS_TIMEOUT_S = 25
 _city_locks: dict[str, asyncio.Lock] = {}
 _background: set[asyncio.Task] = set()
+LAST_OSM_ERRORS: list[str] = []
 
 
 class NeedsLiveData(RuntimeError):
@@ -35,7 +36,7 @@ class LiveDataUnavailable(RuntimeError):
     """OpenStreetMap couldn't be reached right now (busy public servers)."""
 
 
-def _overpass_query(lat: float, lng: float, radius_m: int = 12000) -> str:
+def _overpass_query(lat: float, lng: float, radius_m: int = 8000) -> str:
     a = f"(around:{radius_m},{lat},{lng})"
     return f"""[out:json][timeout:{OVERPASS_TIMEOUT_S}];
 (
@@ -45,9 +46,9 @@ def _overpass_query(lat: float, lng: float, radius_m: int = 12000) -> str:
   nwr["natural"~"^(waterfall|beach|peak)$"]["name"]{a};
   nwr["amenity"="place_of_worship"]["name"]["wikidata"]{a};
   nwr["amenity"="marketplace"]["name"]{a};
-  nwr["amenity"~"^(restaurant|cafe)$"]["name"]{a};
+  nwr["amenity"~"^(restaurant|cafe)$"]["name"](around:3000,{lat},{lng});
 );
-out center tags 400;"""
+out center tags 300;"""
 
 
 def _veg_from_tags(tags: dict) -> str:
@@ -61,6 +62,7 @@ def _veg_from_tags(tags: dict) -> str:
 async def fetch_osm(city: dict) -> tuple[list[dict], list[dict]]:
     query = _overpass_query(city["lat"], city["lng"])
     last = None
+    errors = []
     for url in OVERPASS_URLS:
         try:
             data = await asyncio.wait_for(
@@ -68,7 +70,10 @@ async def fetch_osm(city: dict) -> tuple[list[dict], list[dict]]:
             break
         except Exception as exc:
             last = exc
+            errors.append(f"{url}: {type(exc).__name__} {exc}"[:300])
+            log.warning("Overpass mirror failed: %s", errors[-1])
     else:
+        LAST_OSM_ERRORS[:] = errors
         raise RuntimeError(f"Overpass unavailable: {last}")
     attractions, food = [], []
     seen = set()
