@@ -79,7 +79,7 @@ def test_ai_endpoints(monkeypatch):
 
         first = next(i for i in plan["days"][0]["items"] if i["type"] == "place")["place"]
         agent_llm = ScriptedLLM([
-            {"tool": "get_day", "args": {"day": 0}},
+            {"tool": "get_day", "args": {"day": 1}},
             {"tool": "edit_plan", "args": {"ops": [{"op": "remove", "place_id": first["id"]}]}},
             lambda prompt: {"reply": "Done - removed it and the day was re-optimised." if "removed" in prompt else "?"},
         ])

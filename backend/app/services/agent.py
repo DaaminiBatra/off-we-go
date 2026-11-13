@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 MAX_STEPS = 5
 
 TOOLS_DOC = """Tools (call one at a time):
-- get_day {"day": int}  -> the stops, meals and times for that day (day numbers start at 0)
+- get_day {"day": int}  -> the stops, meals and times for that day. Day numbers start at 1, like in the app
 - weather {"day": int} -> expected weather that day
 - find_places {"city": str, "query": str|null, "indoor": bool|null} -> places (ids) NOT yet in the plan.
     query can be a theme (adventure, history, nature, food, art, markets, nightlife, wellness, photography,
@@ -56,7 +56,7 @@ def trip_summary(plan: dict) -> str:
              f"budget {plan['budget']['currency']} {plan['budget']['total']} of {plan['budget']['max']} per person."]
     for d in plan["days"]:
         stops = ", ".join(f"{i['start']} {i['place']['name']} [{i['place']['id']}]" for i in d["items"] if i["type"] == "place")
-        lines.append(f"Day {d['day']} ({d['weekday']}, {d['city']}, {d['weather']['condition']}): {stops or 'free day'}")
+        lines.append(f"Day {d['day'] + 1} ({d['weekday']}, {d['city']}, {d['weather']['condition']}): {stops or 'free day'}")
     return "\n".join(lines)
 
 
@@ -114,15 +114,21 @@ def diff(before: dict, after: dict) -> dict:
 
 async def run_tool(name: str, args: dict, state: dict, city_places) -> dict:
     plan = state["plan"]
+    def day_index(v) -> int:  # agent speaks 1-based days, like the UI
+        i = int(v or 1) - 1
+        if not 0 <= i < len(plan["days"]):
+            raise ValueError(f"There is no day {v}; the trip has {len(plan['days'])} days.")
+        return i
+
     if name == "get_day":
-        d = plan["days"][int(args.get("day", 0))]
-        return {"day": d["day"], "city": d["city"], "items": [
+        d = plan["days"][day_index(args.get("day"))]
+        return {"day": d["day"] + 1, "city": d["city"], "items": [
             {"start": i["start"], "type": i["type"], "name": (i.get("place") or i.get("restaurant") or {}).get("name"),
              "id": (i.get("place") or i.get("restaurant") or {}).get("id")} for i in d["items"] if i["type"] != "travel"],
             "meals": d["meals"], "start": d["start"], "end": d["end"]}
     if name == "weather":
-        d = plan["days"][int(args.get("day", 0))]
-        return {"day": d["day"], **d["weather"], "sunrise": d["sunrise"], "sunset": d["sunset"]}
+        d = plan["days"][day_index(args.get("day"))]
+        return {**d["weather"], "day": d["day"] + 1, "sunrise": d["sunrise"], "sunset": d["sunset"]}
     if name == "find_places":
         city = str(args.get("city", "")).lower()
         cid = next((c["id"] for c in plan["cities"] if c["name"].lower() == city or c["id"] == city), plan["cities"][0]["id"])
@@ -155,7 +161,8 @@ async def run_tool(name: str, args: dict, state: dict, city_places) -> dict:
             return {"error": "Both places must be in the plan."}
         return {"minutes": leg_minutes_estimate(a, b, state["request"].get("transport", "cab")), "estimate": True}
     if name == "edit_plan":
-        new_req = apply_ops(state["request"], args.get("ops", []))
+        ops = [dict(op, day=day_index(op["day"])) if "day" in op else op for op in args.get("ops", [])]
+        new_req = apply_ops(state["request"], ops)
         new_plan = await plan_trip(TripRequest(**new_req), plan["id"])
         change = diff(plan, new_plan)
         state.update(request=new_req, plan=new_plan, changed=True)
