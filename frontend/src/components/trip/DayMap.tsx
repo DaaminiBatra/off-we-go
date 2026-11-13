@@ -2,7 +2,7 @@ import { setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 // Bundlers don't emit MapLibre's worker file on their own; point MapLibre at it explicitly.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Map, { Layer, Marker, Source, type MapRef } from 'react-map-gl/maplibre'
 import { THEME_EMOJI } from '../doodles'
 import { dayColor } from '../../lib/format'
@@ -61,14 +61,16 @@ export default function DayMap({ day, activeId, onPick }: Props) {
     return { key: `${s.id}-${i}`, lng: mid[0], lat: mid[1], rot: bearing(mid, next) }
   }), [stops])
 
-  useEffect(() => {
+  const fit = useCallback((animate = true) => {
     const m = ref.current
     if (!m || !stops.length) return
     const lngs = stops.map((s) => s.lng)
     const lats = stops.map((s) => s.lat)
     m.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-      { padding: 60, maxZoom: 14.5, duration: 700 })
+      { padding: { top: 70, bottom: 50, left: 50, right: 50 }, maxZoom: 14.5, duration: animate ? 700 : 0 })
   }, [stops])
+
+  useEffect(() => { fit() }, [fit])
 
   const first = stops[0] ?? { lat: day.hotel.lat, lng: day.hotel.lng }
 
@@ -82,6 +84,7 @@ export default function DayMap({ day, activeId, onPick }: Props) {
         style={{ width: '100%', height: '100%' }}
         attributionControl={{ compact: true }}
         cooperativeGestures
+        onLoad={() => fit(false)}
       >
         <Source id="route" type="geojson" data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: lineCoords } }}>
           <Layer id="route-casing" type="line" paint={{ 'line-color': '#22306b', 'line-width': 6, 'line-opacity': 0.18 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />

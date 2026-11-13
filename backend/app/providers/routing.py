@@ -112,8 +112,10 @@ async def route_geometry(points: list[tuple[float, float]], mode: str) -> list[l
     if cached:
         return cached
     try:
+        # radiuses=-1: snap each stop to the nearest road however far (e.g. a palace in a lake)
         data = await _ors(f"/v2/directions/{profile}/geojson",
-                          {"coordinates": [[lng, lat] for lat, lng in points]})
+                          {"coordinates": [[lng, lat] for lat, lng in points],
+                           "radiuses": [-1] * len(points)})
         coords = data["features"][0]["geometry"]["coordinates"]
         await db.cache_set(key, coords, ttl_hours=24 * 30)
         return coords
