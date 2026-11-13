@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from .. import db
 from ..config import settings
 from ..data.catalog import COUNTRIES, ORIGINS
-from ..providers.places import NeedsLiveData, get_city_places
+from ..providers.places import LiveDataUnavailable, NeedsLiveData, get_city_places
 from ..schemas import SuggestRouteRequest, TripRequest
 from ..services.planner import PlanError, plan_trip
 from ..services.scoring import AVOID_LABELS, THEME_LABELS
@@ -60,6 +60,9 @@ async def _plan(req: TripRequest, trip_id: str | None) -> dict:
     except NeedsLiveData as exc:
         raise HTTPException(422, f"We don't have demo data for {exc} yet. Live mode (with API keys) "
                                  "unlocks every city - try Rishikesh, Mussoorie, Jaipur or Bangkok meanwhile.")
+    except LiveDataUnavailable as exc:
+        raise HTTPException(503, f"The free map servers are busy loading {exc}. Try again in a minute - "
+                                 "once a city has loaded it stays fast.")
     except PlanError as exc:
         raise HTTPException(422, str(exc))
     await db.save_trip(plan["id"], req.model_dump(mode="json"), plan)
@@ -92,6 +95,8 @@ async def city_places(city_id: str):
         places, rests, source = await get_city_places(city_id)
     except NeedsLiveData as exc:
         raise HTTPException(422, f"No data for {exc} in demo mode.")
+    except LiveDataUnavailable as exc:
+        raise HTTPException(503, f"Couldn't load {exc} right now. Try again in a minute.")
     except KeyError:
         raise HTTPException(404, "Unknown city")
     return {"source": source,

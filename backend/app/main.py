@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import re
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
@@ -32,6 +34,20 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 app.include_router(router)
+
+log = logging.getLogger("offwego")
+
+
+@app.exception_handler(Exception)
+async def unhandled(request: Request, exc: Exception):
+    """Return a readable JSON error (with CORS headers) instead of a bare 500."""
+    log.exception("Unhandled error on %s", request.url.path)
+    resp = JSONResponse({"detail": "Something went wrong while planning. Please try again."}, status_code=500)
+    origin = request.headers.get("origin", "")
+    allowed = [o.strip() for o in settings.frontend_origins.split(",")]
+    if origin in allowed or re.fullmatch(r"https://.*\.vercel\.app", origin):
+        resp.headers["Access-Control-Allow-Origin"] = origin  # error responses skip the CORS middleware
+    return resp
 
 
 @app.get("/")

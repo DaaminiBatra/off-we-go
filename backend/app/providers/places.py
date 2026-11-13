@@ -6,6 +6,7 @@ stored in the database so each city is fetched only once.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 
@@ -13,22 +14,30 @@ from .. import db
 from ..config import settings
 from ..data.catalog import city_by_id, country_by_code
 from ..data.demo_places import DEMO_CITIES
-from ..services.tagging import tag_places
+from ..services.tagging import heuristic_tags, tag_places
 from .http import request_json
 
 log = logging.getLogger(__name__)
 
 OVERPASS_URLS = ["https://overpass-api.de/api/interpreter",
+                 "https://overpass.private.coffee/api/interpreter",
                  "https://overpass.kumi.systems/api/interpreter"]
+OVERPASS_TIMEOUT_S = 25
+_city_locks: dict[str, asyncio.Lock] = {}
+_background: set[asyncio.Task] = set()
 
 
 class NeedsLiveData(RuntimeError):
     """City has no demo data and live data isn't configured."""
 
 
+class LiveDataUnavailable(RuntimeError):
+    """OpenStreetMap couldn't be reached right now (busy public servers)."""
+
+
 def _overpass_query(lat: float, lng: float, radius_m: int = 12000) -> str:
     a = f"(around:{radius_m},{lat},{lng})"
-    return f"""[out:json][timeout:40];
+    return f"""[out:json][timeout:{OVERPASS_TIMEOUT_S}];
 (
   nwr["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|theme_park|aquarium|artwork)$"]["name"]{a};
   nwr["historic"~"^(castle|fort|monument|palace|ruins|archaeological_site|city_gate|temple)$"]["name"]{a};
@@ -54,7 +63,8 @@ async def fetch_osm(city: dict) -> tuple[list[dict], list[dict]]:
     last = None
     for url in OVERPASS_URLS:
         try:
-            data = await request_json("POST", url, data={"data": query}, retries=2, backoff=3)
+            data = await asyncio.wait_for(
+                request_json("POST", url, data={"data": query}, retries=1), OVERPASS_TIMEOUT_S + 5)
             break
         except Exception as exc:
             last = exc
@@ -103,14 +113,33 @@ async def get_city_places(city_id: str) -> tuple[list[dict], list[dict], str]:
         raise KeyError(city_id)
     if not settings.live_places:
         raise NeedsLiveData(city["name"])
-    stored = await db.city_places(city_id)
-    if stored:
-        return ([p for p in stored if p["kind"] == "attraction"],
-                [p for p in stored if p["kind"] == "restaurant"], "osm")
-    country = country_by_code(city["country"])
-    raw, food = await fetch_osm(city)
-    if not raw:
-        raise NeedsLiveData(city["name"])
-    tagged = await tag_places(raw, city["name"], country["name"], country["currency"])
-    await db.store_places(city_id, tagged + food)
-    return tagged, food, "osm"
+    lock = _city_locks.setdefault(city_id, asyncio.Lock())
+    async with lock:  # one fetch per city, even if several people plan it at once
+        stored = await db.city_places(city_id)
+        if stored:
+            return ([p for p in stored if p["kind"] == "attraction"],
+                    [p for p in stored if p["kind"] == "restaurant"], "osm")
+        country = country_by_code(city["country"])
+        try:
+            raw, food = await fetch_osm(city)
+        except Exception as exc:
+            log.warning("OSM fetch failed for %s: %s", city_id, exc)
+            raise LiveDataUnavailable(city["name"]) from exc
+        if not raw:
+            raise LiveDataUnavailable(city["name"])
+        # Plan right away with quick rule-based tags; Gemini refines them in the background
+        quick = [heuristic_tags(r) for r in raw]
+        await db.store_places(city_id, quick + food)
+        task = asyncio.create_task(_refine_tags(city_id, raw, food, city["name"], country))
+        _background.add(task)
+        task.add_done_callback(_background.discard)
+        return quick, food, "osm"
+
+
+async def _refine_tags(city_id: str, raw: list[dict], food: list[dict], city_name: str, country: dict) -> None:
+    try:
+        tagged = await tag_places(raw, city_name, country["name"], country["currency"])
+        await db.store_places(city_id, tagged + food)
+        log.info("Refined AI tags for %s (%d places)", city_id, len(tagged))
+    except Exception as exc:
+        log.warning("Background tagging failed for %s: %s", city_id, exc)
