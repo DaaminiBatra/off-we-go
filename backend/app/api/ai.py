@@ -176,8 +176,8 @@ async def chat(trip_id: str, body: ChatRequest):
     try:
         out = await agent.chat(llm, row.request, row.plan, [m.model_dump() for m in body.messages], get_city_places)
     except Exception as exc:
-        log.warning("chat failed: %s", exc)
-        raise HTTPException(502, "The assistant couldn't answer right now. Try again in a moment.")
+        log.exception("chat failed")
+        raise HTTPException(502, f"The assistant couldn't answer right now ({type(exc).__name__}). Try again in a moment.")
     if out["changed"]:
         await db.save_trip(trip_id, out["request"], out["plan"])
     return out

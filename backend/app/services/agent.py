@@ -167,9 +167,20 @@ async def chat(llm: LLMProvider, request: dict, plan: dict, messages: list[dict]
     state = {"request": request, "plan": plan, "changed": False}
     convo = "\n".join(f"{m['role']}: {m['text']}" for m in messages[-8:])
     results: list[str] = []
+    last_error = None
     for _ in range(MAX_STEPS):
-        out = await llm.generate_json(PROMPT.format(tools=TOOLS_DOC, summary=trip_summary(state["plan"]),
-                                                    conversation=convo, results="\n".join(results) or "(none)"))
+        prompt = PROMPT.format(tools=TOOLS_DOC, summary=trip_summary(state["plan"]),
+                               conversation=convo, results="\n".join(results) or "(none)")
+        out = None
+        for _attempt in range(2):  # one retry: free-tier models occasionally return broken JSON
+            try:
+                out = await llm.generate_json(prompt)
+                break
+            except Exception as exc:
+                last_error = f"{type(exc).__name__}: {str(exc)[:160]}"
+                log.warning("agent LLM step failed: %s", last_error)
+        if out is None:
+            break
         if isinstance(out, dict) and out.get("reply"):
             return {"reply": str(out["reply"])[:800], "changed": state["changed"],
                     "plan": state["plan"] if state["changed"] else None,
@@ -182,6 +193,8 @@ async def chat(llm: LLMProvider, request: dict, plan: dict, messages: list[dict]
         except Exception as exc:  # bad ids, impossible ops - tell the model and let it recover
             res = {"error": str(exc)[:200]}
         results.append(f"{out['tool']} {json.dumps(out.get('args'))[:200]} -> {json.dumps(res)[:1500]}")
-    return {"reply": "Sorry, I got a bit lost there. Could you say that another way?", "changed": state["changed"],
+    reply = ("I made the change, but lost my train of thought explaining it - have a look at the plan."
+             if state["changed"] else "Sorry, I got a bit lost there. Could you say that another way?")
+    return {"reply": reply, "changed": state["changed"], "error": last_error,
             "plan": state["plan"] if state["changed"] else None,
             "request": state["request"] if state["changed"] else None, "tools_used": []}
