@@ -128,7 +128,7 @@ async def get_city_places(city_id: str) -> tuple[list[dict], list[dict], str]:
         country = country_by_code(city["country"])
         raw, food = [], []
         try:
-            raw, food = await asyncio.wait_for(fetch_osm(city), 35)
+            raw, food = await asyncio.wait_for(fetch_osm(city), 14)
         except Exception as exc:
             log.warning("OSM fetch failed for %s, trying Wikipedia: %s", city_id, exc)
         if len(raw) < 6:

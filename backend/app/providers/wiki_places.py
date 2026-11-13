@@ -45,8 +45,9 @@ def _tag(title: str, desc: str) -> tuple[dict[str, float], int, bool, str] | Non
 async def wiki_attractions(lat: float, lng: float, radius_m: int = 10000) -> list[dict]:
     data = await request_json("GET", API, params={
         "action": "query", "format": "json", "formatversion": 2,
-        "generator": "geosearch", "ggscoord": f"{lat}|{lng}", "ggsradius": radius_m, "ggslimit": 80,
+        "generator": "geosearch", "ggscoord": f"{lat}|{lng}", "ggsradius": radius_m, "ggslimit": 150,
         "prop": "description|coordinates|pageprops", "ppprop": "wikibase_item",
+        "colimit": "max",  # without this Wikipedia only returns coordinates for 10 pages
     }, retries=2)
     pages = data.get("query", {}).get("pages", [])
     out = []
