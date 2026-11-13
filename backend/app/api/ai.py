@@ -80,7 +80,7 @@ async def whats_on(city_id: str, start: dt.date, end: dt.date):
         raise HTTPException(404, "Unknown city")
     months = {start.month, end.month}
     events = curated(city_id, months)
-    key = f"events:{city_id}:{start.year}-{start.month}-{end.month}"
+    key = f"events2:{city_id}:{start.year}-{start.month}-{end.month}"
     cached = await db.cache_get(key)
     if cached is not None:
         return {"events": cached, "verified": False}
