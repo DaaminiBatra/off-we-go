@@ -7,6 +7,13 @@ A trip planner that turns a vague "we should go somewhere" into a day-by-day iti
 sensible hours, the weather is respected and the whole thing fits your budget, for trips in India
 and abroad.
 
+**Live:** https://off-we-go-nu.vercel.app · **Results:** https://off-we-go-nu.vercel.app/results
+
+> On 47 test trips with identical data, **79% of plans from an LLM-only planner broke a core rule**
+> (a closed place, impossible timing, a blown budget or an overpacked day). **Off We Go: 9%**, and
+> every one of those was a budget below the cheapest possible version of the trip, which the app
+> flags before you start. [How it was tested](#evaluation-off-we-go-vs-an-llm-only-planner)
+
 ![Landing page](docs/screenshots/landing.png)
 
 ## The problem
@@ -90,6 +97,68 @@ two places 90 minutes apart scheduled 30 minutes apart, a budget that quietly do
 |---|---|---|
 | ![Vibe step](docs/screenshots/vibe.png) | ![Trip](docs/screenshots/bangkok.png) | ![Mobile](docs/screenshots/trip-mobile.png) |
 
+### Maps, animation and posters (Phase 4)
+
+- **Trip at a glance**: an illustrated map with city stickers and curved arrows that draw themselves in,
+  each with a transport icon, a day colour and a label like *Day 3 · 7:30 AM → Mussoorie · 1h 29m*.
+  Labels are placed by a small collision-avoiding layout engine (labels, stickers and routes are all
+  obstacles); return trips bow to the other side so routes never sit on top of each other; dense
+  single-city trips get a fisheye spread so clusters stay readable
+- **Play my day**: animates the day's route stop by stop, highlighting each stop in the timeline as you arrive
+- **Posters**: watercolour, hand-drawn or postcard style, with title, dates, day legend with highlights,
+  transport key and OpenStreetMap attribution. Exported as PNG or A4 PDF entirely in the browser (fonts
+  are inlined, nothing is uploaded)
+
+| Trip at a glance | Play my day |
+|---|---|
+| ![Overview](docs/screenshots/overview.png) | ![Play my day](docs/screenshots/play-my-day.png) |
+
+| Watercolour | Hand-drawn | Postcard |
+|---|---|---|
+| ![Watercolour poster](docs/screenshots/poster-watercolour.jpg) | ![Hand-drawn poster](docs/screenshots/poster-sketch.jpg) | ![Postcard poster](docs/screenshots/poster-postcard.jpg) |
+
+## Evaluation: Off We Go vs an LLM-only planner
+
+Can't an LLM just write the itinerary? To check, `backend/app/eval` runs both planners on the same
+50 trips and judges them with one checker.
+
+**Setup**
+- 50 trips from a fixed seed: 1-5 days, single and multi-city, India and Bangkok, every pace, diet
+  and transport mode, generous and tight budgets, dates across a year so weekly closures matter
+- **Fair inputs**: the LLM (Gemini Flash-Lite, free tier) gets everything the optimizer gets: every
+  candidate place and restaurant with opening hours, durations, prices and coordinates; the same
+  day-to-city split; the same usable hours each day; pace limits, meals, diet, dislikes and budget
+- **One judge**: both plans are converted to the same format and checked with one shared travel-time
+  model, so neither planner is graded by its own maths
+
+**Results** (47 trips; 3 LLM calls failed and are excluded from both sides)
+
+| Problem | LLM-only | Off We Go |
+|---|---:|---:|
+| Visits a closed place | 43% | 0% |
+| Impossible timing (travel, overlaps, outside the day) | 62% | 0% |
+| Over budget | 13% | 9%* |
+| Overpacked day | 4% | 0% |
+| Wrong food for diet | 9% | 0% |
+| Made-up place | 11% | 0% |
+| Ignores a dislike | 23% | 0% |
+| **Any core rule broken** | **79%** | **9%** |
+| Problems per trip | 3.2 | 0.1 |
+| Preference satisfaction | 52% | 67% |
+
+\* All on trips whose budget is below the cheapest possible version of that trip; Off We Go shows a
+"budget is tight" warning with suggestions for these.
+
+The checker also found two real bugs in Off We Go during development (Jain travellers could get
+veg-friendly restaurants when options ran thin; a recomputed timeline could run a stop a few minutes
+past closing), both fixed and now covered by tests.
+
+**Limits**: four cities with hand-checked data, one LLM, one prompt, one run; preference satisfaction
+uses Off We Go's own scoring. Re-run with `python -m app.eval.run` (needs `GEMINI_API_KEY`) or
+`POST /api/eval/run` on the server (once a day).
+
+![Results page](docs/screenshots/results.png)
+
 ## Architecture
 
 ```mermaid
@@ -108,12 +177,19 @@ flowchart LR
 backend/app
   data/        demo places, destination catalog, climate normals
   providers/   places (OSM), llm (Gemini), routing (ORS), weather, fx, http retries
-  services/    hours parser, tagging, scoring, optimizer, intercity, planner, maps links
-  api/         HTTP routes
+  services/    hours parser, tagging, scoring, optimizer, intercity, planner, group fairness, chat agent
+  eval/        test trips, LLM-only baseline, rule checker, runner
+  api/         HTTP routes, group WebSockets, AI extras, evaluation
 frontend/src
-  pages/       Landing, Plan (wizard), Trip (itinerary), Friends
-  components/  doodles, UI kit, trip timeline, map, budget panel
+  pages/       Landing, Plan (wizard), Trip (itinerary), Friends, Group, Results
+  components/  doodles, UI kit, timeline, day map, overview map + posters, budget panel
+  lib/         API client, stores, overview layout engine, poster export
 ```
+
+**Tests**: 42 backend tests (optimizer constraints, hours parsing, budget and currency logic, API
+endpoints, group fairness, chat agent, evaluation checker) and 18 frontend tests (map layout and label
+collisions, play-my-day, posters, results page, maps links). GitHub Actions runs both, plus the
+production build, on every push.
 
 ## Run it locally
 
@@ -157,7 +233,8 @@ Wikipedia, credited on each image. Demo data (hours, prices) is hand-curated and
 
 ## Roadmap
 
-- **Phase 4** - cute trip-map posters, "play my day" animation, evaluation harness vs an LLM-only planner
+- Verified hours for non-demo cities (crowd-sourced corrections)
+- Bigger evaluation: more cities and several LLMs and prompts
 
 ---
 

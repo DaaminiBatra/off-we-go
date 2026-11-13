@@ -10,8 +10,8 @@ interface Summary {
   n: number; any: number; any_core: number; rates: Record<string, number>
   violations_per_trip: number; pref_satisfaction: number; mean_match: number; places_per_day: number
 }
-interface CaseCheck { violations: Record<string, string[]>; flags: Record<string, boolean>; any: boolean; metrics: { places: number; per_day: number; pref_satisfaction: number; cost_per_person: number } }
-interface Case { id: string; cities: string[]; days: number; pace: string; food: string; transport: string; budget: number; international: boolean; budget_status?: string; offwego: CaseCheck; llm?: CaseCheck; llm_error?: string }
+/** Per-trip row in the published snapshot: problem counts, not the full messages. */
+interface Case { id: string; cities: string[]; days: number; pace: string; food: string; transport: string; budget: number; international: boolean; budget_status?: string; ow: number; llm: number | null; ow_pref: number; llm_pref: number | null; llm_error?: string }
 interface Results {
   generated_at: string; model: string | null; n_cases: number; n_paired: number; llm_failures: number
   categories: string[]; core: string[]; offwego: Summary; llm: Summary | null
@@ -166,8 +166,10 @@ export default function Results() {
       </p>
       <Hero r={r} />
       <RuleChart r={r} />
-      <h2 className="font-display text-2xl mt-10">Do the plans fit the traveller?</h2>
-      <Quality r={r} />
+      <section className="pt-12">
+        <h2 className="font-display text-2xl">Do the plans fit the traveller?</h2>
+        <Quality r={r} />
+      </section>
 
       {r.examples.length > 0 && (
         <section className="mt-10">
@@ -191,7 +193,7 @@ export default function Results() {
             <li>The LLM gets the full candidate list with hours, durations, prices and coordinates, plus the same usable hours each day.</li>
             <li>Travel times for checking both plans come from one shared distance model, so neither planner is judged by its own maths.</li>
             <li>{r.cases.filter((c) => c.budget_status && c.budget_status !== 'ok').length} trips have a budget below the cheapest possible version of that trip, so any plan goes over. Off We Go warns about these before you start; that's all of its budget misses.</li>
-            <li>{r.llm_failures > 0 ? `${r.llm_failures} LLM replies failed (rate limit or broken JSON) and are left out of both sides.` : 'Every LLM reply was usable.'}</li>
+            <li>{r.llm_failures > 0 ? `${r.llm_failures} LLM calls failed (the free API returned an error) and those trips are left out for both planners.` : 'Every LLM reply was usable.'}</li>
           </ul>
         </div>
         <div>
@@ -211,15 +213,12 @@ export default function Results() {
           <table className="w-full text-left">
             <thead><tr className="border-b border-ink/20"><th className="py-1 pr-2">Trip</th><th>Cities</th><th>Days</th><th>Pace</th><th>LLM-only problems</th><th>Off We Go problems</th></tr></thead>
             <tbody>
-              {r.cases.map((c) => {
-                const count = (x?: CaseCheck) => x ? Object.values(x.violations).reduce((s, m) => s + m.length, 0) : null
-                return (
-                  <tr key={c.id} className="border-b border-ink/10">
-                    <td className="py-1 pr-2">{c.id}</td><td>{c.cities.join(' → ')}</td><td>{c.days}</td><td>{c.pace}</td>
-                    <td>{c.llm_error ? 'failed' : count(c.llm)}</td><td>{count(c.offwego)}</td>
-                  </tr>
-                )
-              })}
+              {r.cases.map((c) => (
+                <tr key={c.id} className="border-b border-ink/10">
+                  <td className="py-1 pr-2">{c.id}</td><td>{c.cities.join(' → ')}</td><td>{c.days}</td><td>{c.pace}</td>
+                  <td>{c.llm_error ? 'no reply' : c.llm}</td><td>{c.ow}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
