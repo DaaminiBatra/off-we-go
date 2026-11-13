@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
+from .api.groups import router as groups_router
 from .api.routes import router
 from .config import settings
 from .db import init_db
@@ -34,6 +35,7 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 app.include_router(router)
+app.include_router(groups_router)
 
 log = logging.getLogger("offwego")
 

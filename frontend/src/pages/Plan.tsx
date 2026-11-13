@@ -195,7 +195,8 @@ function WhenStep({ meta, d, set }: { meta: Meta; d: TripRequest; set: (p: Parti
 }
 
 /* ------------------------------------------------------------ step 3: vibe */
-function VibeStep({ meta, d, set }: { meta: Meta; d: TripRequest; set: (p: Partial<TripRequest>) => void }) {
+type VibeFields = { themes: Record<string, number>; avoid: string[]; niche: number }
+export function VibeStep({ meta, d, set }: { meta: Pick<Meta, 'themes' | 'avoid'>; d: VibeFields; set: (p: Partial<VibeFields>) => void }) {
   const setTheme = (k: string, v: number) => {
     const next = { ...d.themes }
     if (v <= 0) delete next[k]

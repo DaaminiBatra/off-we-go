@@ -6,6 +6,8 @@ import Landing from './pages/Landing'
 const PlanPage = lazy(() => import('./pages/Plan'))
 const TripPage = lazy(() => import('./pages/Trip'))
 const Friends = lazy(() => import('./pages/Friends'))
+const Group = lazy(() => import('./pages/Group'))
+const GroupQuiz = lazy(() => import('./pages/GroupQuiz'))
 
 function NotFound() {
   return <main className="max-w-xl mx-auto px-5 py-24 text-center"><h1 className="font-display text-3xl">Wrong turn</h1><p className="text-ink-soft mt-2">This page doesn't exist. Head back home and start planning.</p></main>
@@ -24,6 +26,8 @@ export default function App() {
               <Route path="/plan" element={<PlanPage />} />
               <Route path="/trip/:id" element={<TripPage />} />
               <Route path="/friends" element={<Friends />} />
+              <Route path="/g/:id" element={<Group />} />
+              <Route path="/g/:id/quiz" element={<GroupQuiz />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>

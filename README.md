@@ -56,6 +56,21 @@ two places 90 minutes apart scheduled 30 minutes apart, a budget that quietly do
   restaurants, toggle meals - with undo. Only the affected days are re-optimised.
 - Shareable trip links, friendly "waking up" screen for the free server tier
 
+### Group mode (Phase 2)
+
+- An organiser starts a trip in under 30 seconds and shares one link (WhatsApp button + link preview)
+- Friends join with just a name and take a 2-minute tap quiz: vibe, pace, food, meals, **private budget**, free dates
+- Budgets never leave the server: other members only see who has answered, never what
+- The planner proposes **three distinct options**, each named after what the place is genuinely good at, with cost per person, group match, your own match and whether it fits everyone's budget
+- **Live voting over WebSockets**; the winner is chosen by **maximin fairness** (the option whose least-happy member is happiest), so a 2-1 vote can't send someone on a trip they hate or can't afford, and the result explains why
+- Dates: the earliest run of consecutive days the most people can make; anyone who can't is named
+- Combined preferences: themes averaged, every "skip" respected, strictest food rule wins, median pace, budget = what everyone can afford
+- Nudges: progress bars, deadline countdown and a "nudge the slowpokes" WhatsApp message; voting auto-locks when everyone has voted
+
+| Options and voting | Private budget | Decided |
+|---|---|---|
+| ![Options](docs/screenshots/group-options.png) | ![Budget](docs/screenshots/group-budget-mobile.png) | ![Locked](docs/screenshots/group-locked.png) |
+
 | Planning | Itinerary | Mobile |
 |---|---|---|
 | ![Vibe step](docs/screenshots/vibe.png) | ![Trip](docs/screenshots/bangkok.png) | ![Mobile](docs/screenshots/trip-mobile.png) |
@@ -127,7 +142,6 @@ Wikipedia, credited on each image. Demo data (hours, prices) is hand-curated and
 
 ## Roadmap
 
-- **Phase 2** - group mode: share link, 2-minute quiz, private budgets, 3 options, live voting with maximin fairness
 - **Phase 3** - surprise slot, Plan B for rain, swap cards, vibe-from-pictures, what's on, live replanning, story mode, chat agent
 - **Phase 4** - cute trip-map posters, "play my day" animation, evaluation harness vs an LLM-only planner
 

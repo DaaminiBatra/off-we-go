@@ -58,6 +58,27 @@ class PlaceRow(Base):
     data: Mapped[dict] = mapped_column(JSONType)
 
 
+class GroupRow(Base):
+    """A group trip being decided. `data` holds settings, options, status and the result."""
+    __tablename__ = "groups"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    organiser_token: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC))
+    data: Mapped[dict] = mapped_column(JSONType)
+
+
+class MemberRow(Base):
+    """One person in a group. `answers` includes their PRIVATE budget - never sent to others."""
+    __tablename__ = "group_members"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    group_id: Mapped[str] = mapped_column(String(32), index=True)
+    token: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(60))
+    answers: Mapped[dict] = mapped_column(JSONType, default=dict)
+    vote: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC))
+
+
 def normalize_db_url(url: str) -> tuple[str, dict]:
     """Turn a Neon/Postgres URL into an asyncpg URL + connect args.
 
