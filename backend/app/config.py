@@ -13,7 +13,7 @@ def _env(name: str, default: str = "") -> str:
 @dataclass(frozen=True)
 class Settings:
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
-    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-flash-latest"))
+    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-flash-lite-latest"))
     ors_api_key: str = field(default_factory=lambda: _env("ORS_API_KEY"))
     ors_base_url: str = field(default_factory=lambda: _env("ORS_BASE_URL", "https://api.heigit.org/openrouteservice"))
     database_url: str = field(default_factory=lambda: _env("DATABASE_URL"))
