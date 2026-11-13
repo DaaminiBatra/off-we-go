@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@import "@fontsource/shrikhand/400.css";
+@import "@fontsource-variable/plus-jakarta-sans/index.css";
+@import "@fontsource/caveat/500.css";
+@import "@fontsource/caveat/700.css";
+
+/* Off We Go - travel-journal tokens
+   paper: sunny notebook page    ink: fountain-pen indigo (used instead of black)
+   marigold: Indian marigold      teal: river/map water    rose: sticker pink */
+@theme {
+  --color-paper: #fff6d8;
+  --color-paper-deep: #fbe9b4;
+  --color-card: #fffdf4;
+  --color-ink: #22306b;
+  --color-ink-soft: #55608f;
+  --color-ink-faint: #9aa1c2;
+  --color-marigold: #ffb31f;
+  --color-marigold-deep: #e8930a;
+  --color-teal: #1e9c8f;
+  --color-teal-soft: #c9ece6;
+  --color-rose: #ff7a8a;
+  --color-rose-soft: #ffd9dd;
+
+  --font-display: "Shrikhand", "Plus Jakarta Sans Variable", serif;
+  --font-body: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-hand: "Caveat", "Plus Jakarta Sans Variable", cursive;
+
+  --radius-sticker: 1.1rem;
+  --shadow-sticker: 0 1px 0 #22306b14, 3px 4px 0 #22306b1f;
+  --shadow-lift: 0 1px 0 #22306b14, 6px 8px 0 #22306b26;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  /* subtle paper grain + faint notebook dots */
+  background-image:
+    radial-gradient(#22306b10 1px, transparent 1.2px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 0 0.1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 22px 22px, 160px 160px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { line-height: 1.12; margin: 0; }
+.font-display { letter-spacing: 0.005em; }
+
+:focus-visible {
+  outline: 3px solid var(--color-teal);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+/* sticker: thick ink outline, offset ink shadow, slight tilt via utility */
+.sticker {
+  background: var(--color-card);
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-sticker);
+  box-shadow: var(--shadow-sticker);
+}
+.tape {
+  position: absolute;
+  width: 64px; height: 20px;
+  background: #ffb31f99;
+  border-left: 2px dashed #fff6;
+  border-right: 2px dashed #fff6;
+  transform: rotate(-4deg);
+}
+
+.dashed-route {
+  background-image: linear-gradient(90deg, var(--color-ink) 50%, transparent 50%);
+  background-size: 12px 2px;
+  background-repeat: repeat-x;
+  background-position: center;
+}
+
+/* Map pins rendered as DOM markers */
+.pin {
+  display: grid; place-items: center;
+  width: 34px; height: 34px;
+  border: 2px solid var(--color-ink);
+  border-radius: 50% 50% 50% 6px;
+  transform: rotate(-45deg);
+  box-shadow: 2px 3px 0 #22306b33;
+  cursor: pointer;
+  transition: transform .18s ease;
+}
+.pin > span { transform: rotate(45deg); font-weight: 800; font-size: 13px; color: var(--color-ink); }
+.pin.active { transform: rotate(-45deg) scale(1.25); }
+.maplibregl-ctrl-attrib { font-size: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

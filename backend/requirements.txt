@@ -1,0 +1,10 @@
+fastapi==0.162.6
+uvicorn[standard]==0.54.0
+pydantic==2.13.5
+SQLAlchemy[asyncio]==2.1.8
+asyncpg==0.32.0
+aiosqlite==0.22.1
+httpx==0.28.1
+ortools==9.15.6755
+astral==3.2
+tzdata
