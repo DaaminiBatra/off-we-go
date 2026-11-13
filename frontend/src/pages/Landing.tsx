@@ -74,7 +74,7 @@ const STEPS = [
 ]
 
 const DESTINATIONS: { id: string; country: string; name: string; wiki: string; line: string; themes: Record<string, number>; budget: number }[] = [
-  { id: 'rishikesh', country: 'IN', name: 'Rishikesh', wiki: 'Rishikesh', line: 'Rapids, yoga and river evenings', themes: { adventure: 5, wellness: 4, nature: 3 }, budget: 12000 },
+  { id: 'rishikesh', country: 'IN', name: 'Rishikesh', wiki: 'Lakshman Jhula', line: 'Rapids, yoga and river evenings', themes: { adventure: 5, wellness: 4, nature: 3 }, budget: 12000 },
   { id: 'mussoorie', country: 'IN', name: 'Mussoorie', wiki: 'Mussoorie', line: 'Misty walks and Landour bakeries', themes: { nature: 5, photography: 4, food: 3 }, budget: 14000 },
   { id: 'jaipur', country: 'IN', name: 'Jaipur', wiki: 'Jaipur', line: 'Forts, bazaars and pink sunsets', themes: { history: 5, markets: 4, photography: 3 }, budget: 13000 },
   { id: 'bangkok', country: 'TH', name: 'Bangkok', wiki: 'Bangkok', line: 'Temples by day, street food by night', themes: { food: 5, markets: 4, nightlife: 3 }, budget: 60000 },
