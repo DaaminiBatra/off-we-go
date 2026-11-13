@@ -65,7 +65,7 @@ function Defs({ uid, ov, style }: { uid: string; ov: Overview; style: ArtStyle }
   )
 }
 
-function Edge({ e, i, uid, style, animate }: { e: OEdge; i: number; uid: string; style: ArtStyle; animate: boolean }) {
+function Edge({ e, i, uid, style, animate, part }: { e: OEdge; i: number; uid: string; style: ArtStyle; animate: boolean; part: 'line' | 'label' }) {
   const delay = { ['--d' as string]: `${0.25 + i * 0.55}s` }
   const marker = `url(#${uid}-ah-${clean(e.color)})`
   const draw = animate ? 'ow-draw' : undefined
@@ -98,7 +98,7 @@ function Edge({ e, i, uid, style, animate }: { e: OEdge; i: number; uid: string;
   const lb = e.labelBox
   const labelFont = style === 'sketch' ? F.hand : F.body
   const labelSize = style === 'sketch' ? 16 : 11.5
-  return (
+  if (part === 'line') return (
     <g>
       {line}
       {/* little traveller gliding along the route, so the arrows feel alive */}
@@ -107,6 +107,10 @@ function Edge({ e, i, uid, style, animate }: { e: OEdge; i: number; uid: string;
           <animateMotion dur="3.2s" begin={`${0.9 + i * 0.55}s`} repeatCount="indefinite" path={e.path} />
         </circle>
       )}
+    </g>
+  )
+  return (
+    <g>
       {/* leader line when the label had to move away from its route */}
       {Math.hypot(lb.x + lb.w / 2 - e.iconAt.x, lb.y + lb.h / 2 - e.iconAt.y) > 48 && (
         <line className={pop} style={delay} x1={e.iconAt.x} y1={e.iconAt.y}
@@ -124,7 +128,7 @@ function Edge({ e, i, uid, style, animate }: { e: OEdge; i: number; uid: string;
         )}
         <text x={lb.x + lb.w / 2} y={lb.y + lb.h / 2 + labelSize * 0.36} fontSize={labelSize} fontFamily={labelFont}
           fontWeight={style === 'sketch' ? 700 : 600} textAnchor="middle" fill={INK}
-          {...(style === 'watercolour' ? { stroke: PAPER, strokeWidth: 4, paintOrder: 'stroke' } : {})}>
+          {...(style === 'watercolour' || style === 'sketch' ? { stroke: style === 'sketch' ? '#fffef8' : PAPER, strokeWidth: 4, paintOrder: 'stroke' } : {})}>
           {e.label}
         </text>
       </g>
@@ -185,7 +189,7 @@ function Node({ n, plan, uid, style, animate, i }: { n: ONode; plan: Plan; uid: 
         )}
         {style === 'app' && <rect x={L.x - 4} y={L.y} width={L.w + 8} height={L.h} rx="6" fill={CARD} fillOpacity="0.85" />}
         <text x={L.tx} y={L.ty} textAnchor={L.anchor} fontFamily={nameFont} fontSize={nameSize} fontWeight={800} fill={INK}
-          {...(style === 'watercolour' ? { stroke: PAPER, strokeWidth: 4, paintOrder: 'stroke' } : {})}>
+          {...(style === 'watercolour' || style === 'sketch' ? { stroke: style === 'sketch' ? '#fffef8' : PAPER, strokeWidth: 4, paintOrder: 'stroke' } : {})}>
           {trunc(n.name, 26)}
         </text>
         <text x={L.tx} y={L.ty + nameSize * 0.95} textAnchor={L.anchor} fontFamily={F.hand} fontSize={style === 'sketch' ? 17 : 15} fill={INK} opacity="0.8">
@@ -207,8 +211,9 @@ export function OverviewMap({ plan, width, height, style, animate = false, idPre
   return (
     <g>
       <Defs uid={uid} ov={ov} style={style} />
-      {ov.edges.map((e, i) => <Edge key={e.id} e={e} i={i} uid={uid} style={style} animate={animate} />)}
+      {ov.edges.map((e, i) => <Edge key={e.id} e={e} i={i} uid={uid} style={style} animate={animate} part="line" />)}
       {ov.nodes.map((n, i) => <Node key={n.id} n={n} i={i} plan={plan} uid={uid} style={style} animate={animate} />)}
+      {ov.edges.map((e, i) => <Edge key={`${e.id}-l`} e={e} i={i} uid={uid} style={style} animate={animate} part="label" />)}
     </g>
   )
 }

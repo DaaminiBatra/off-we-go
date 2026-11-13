@@ -27,6 +27,8 @@ export function Footer() {
         <p>
           Built by <span className="font-bold text-ink">Daamini Batra</span>, say hi on{' '}
           <a className="underline decoration-marigold decoration-2 underline-offset-4 hover:text-ink" href="https://www.linkedin.com/in/daamini-batra/" target="_blank" rel="noreferrer">LinkedIn</a>
+          {' · '}<Link to="/results" className="underline decoration-marigold decoration-2 underline-offset-4 hover:text-ink">How well it plans</Link>
+          {' · '}<a className="underline decoration-marigold decoration-2 underline-offset-4 hover:text-ink" href="https://github.com/DaaminiBatra/off-we-go" target="_blank" rel="noreferrer">Code</a>
         </p>
         <p className="text-xs">
           Map data © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors. Photos via Wikimedia Commons. Weather by Open-Meteo.

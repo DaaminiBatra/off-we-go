@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AutoRickshaw, Chai, Compass, Globe, MapPin, Mountains, Passport, RouteDivider, Suitcase } from '../components/doodles'
 import { Button, Note } from '../components/ui'
 import { wikiPhoto, type Photo } from '../lib/photos'
@@ -141,6 +141,7 @@ export default function Landing() {
             </li>
           ))}
         </ol>
+        <EvalTeaser />
       </section>
 
       <section className="max-w-6xl mx-auto px-5 mt-20" aria-labelledby="try">
@@ -157,5 +158,20 @@ export default function Landing() {
         <p className="text-xs text-ink-faint mt-3">Photos: Wikimedia Commons via Wikipedia.</p>
       </section>
     </main>
+  )
+}
+
+/** One-line proof from the evaluation harness, if results have been published. */
+function EvalTeaser() {
+  const [r, setR] = useState<{ n_paired: number; offwego: { any_core: number }; llm: { any_core: number } | null } | null>(null)
+  useEffect(() => { fetch('/eval-results.json').then((x) => (x.ok ? x.json() : null)).then(setR).catch(() => {}) }, [])
+  if (!r?.llm) return null
+  const pct = (x: number) => `${Math.round(x * 100)}%`
+  return (
+    <p className="mt-8 rounded-2xl border-2 border-dashed border-ink/30 px-5 py-4 text-ink-soft">
+      We tested it on {r.n_paired} trips against a chatbot given the same data: <b className="text-ink">{pct(r.llm.any_core)}</b> of the chatbot's plans
+      had a closed place, impossible timing, a blown budget or an overpacked day. Off We Go's: <b className="text-ink">{pct(r.offwego.any_core)}</b>.{' '}
+      <Link to="/results" className="font-semibold text-teal underline underline-offset-4">See how we tested</Link>
+    </p>
   )
 }
