@@ -122,7 +122,7 @@ async def get_city_places(city_id: str) -> tuple[list[dict], list[dict], str]:
     lock = _city_locks.setdefault(city_id, asyncio.Lock())
     async with lock:  # one fetch per city, even if several people plan it at once
         stored = await db.city_places(city_id)
-        if stored:
+        if sum(1 for p in stored if p["kind"] == "attraction") >= 6:  # thin results get refetched
             return ([p for p in stored if p["kind"] == "attraction"],
                     [p for p in stored if p["kind"] == "restaurant"], "osm")
         country = country_by_code(city["country"])
