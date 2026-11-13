@@ -305,7 +305,11 @@ async def _lock(g: db.GroupRow, rows: list[db.MemberRow]) -> dict:
         await db.save_trip(plan["id"], TripRequest(**payload).model_dump(mode="json"), plan)
         most = max(options, key=lambda o: table[o["id"]]["votes"])
         names = lambda o: " + ".join(c["name"] for c in o["cities"])  # noqa: E731
-        if most["id"] != winner["id"] and table[most["id"]]["votes"] > table[winner["id"]]["votes"]:
+        voters = sum(1 for m in members if m.vote)
+        if voters * 2 < len(members):
+            reason = (f"Only {voters} of {len(members)} voted, so everyone's quiz answers carried more weight: "
+                      f"{names(winner)} suits the whole group best.")
+        elif most["id"] != winner["id"] and table[most["id"]]["votes"] > table[winner["id"]]["votes"]:
             reason = (f"{names(most)} got the most votes, but {names(winner)} keeps the whole group happier: "
                       "nobody ends up on a trip they really don't want (or can't afford).")
         elif table[winner["id"]]["votes"]:
