@@ -48,6 +48,15 @@ export const api = {
   updateTrip: (id: string, req: TripRequest) =>
     call<Plan>(`/api/trips/${id}`, { method: 'PUT', body: JSON.stringify(req) }),
   getTrip: (id: string) => call<{ request: TripRequest; plan: Plan }>(`/api/trips/${id}`),
+  vibe: (images: { mime: string; data: string }[]) =>
+    call<{ themes: Record<string, number>; summary: string }>('/api/vibe', { method: 'POST', body: JSON.stringify({ images }) }),
+  whatsOn: (cityId: string, start: string, end: string) =>
+    call<{ events: { name: string; when: string; what: string; source: string }[] }>(
+      `/api/whats-on?city_id=${encodeURIComponent(cityId)}&start=${start}&end=${end}`),
+  story: (id: string) => call<{ title: string; story: string; source: string }>(`/api/trips/${id}/story`, { method: 'POST' }),
+  chat: (id: string, messages: { role: 'user' | 'assistant'; text: string }[]) =>
+    call<{ reply: string; changed: boolean; plan: Plan | null; request: TripRequest | null; tools_used: string[] }>(
+      `/api/trips/${id}/chat`, { method: 'POST', body: JSON.stringify({ messages }) }),
   cityPlaces: (cityId: string) =>
     call<{ places: { id: string; name: string; category: string; blurb: string; wiki: string | null; duration: number; cost: number; indoor: boolean }[] }>(
       `/api/cities/${cityId}/places`),

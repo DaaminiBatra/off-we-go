@@ -1,0 +1,173 @@
+"""Trip chat agent: a small tool-using loop on top of the planner.
+
+The LLM never edits the itinerary directly. It can only call tools; the plan change
+always goes through the optimizer (edit_plan), so every answer stays feasible, and
+the agent explains trade-offs from what the optimizer actually did.
+Protocol (provider-agnostic JSON): each step the model returns either
+  {"tool": "<name>", "args": {...}}   or   {"reply": "<message to the traveller>"}
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+
+from ..providers.llm import LLMProvider
+from ..providers.routing import leg_minutes_estimate
+from ..schemas import TripRequest
+from .planner import plan_trip
+
+log = logging.getLogger(__name__)
+MAX_STEPS = 5
+
+TOOLS_DOC = """Tools (call one at a time):
+- get_day {"day": int}  -> the stops, meals and times for that day (day numbers start at 0)
+- weather {"day": int} -> expected weather that day
+- find_places {"city": str, "theme": str|null, "indoor": bool|null} -> candidate places (ids) not in the plan
+- travel_time {"from_id": str, "to_id": str} -> minutes between two places in the plan
+- edit_plan {"ops": [ ... ]} -> re-plans with the optimizer and returns what changed. Ops:
+    {"op":"remove","place_id":..} | {"op":"add","place_id":..,"day":n} | {"op":"move","place_id":..,"day":n}
+    {"op":"meals","day":n,"meals":["lunch","dinner",...]} | {"op":"swap_restaurant","day":n,"meal":"lunch","restaurant_id":..}
+    {"op":"late","day":n,"now":"HH:MM","minutes":m} | {"op":"tired","day":n,"now":"HH:MM"} | {"op":"rain","day":n,"now":"HH:MM"}
+"""
+
+PROMPT = """You are Off We Go's trip assistant. Be warm, brief (max 70 words), concrete.
+Only use facts from tool results or the trip summary; never invent places, prices or hours.
+When the traveller asks to change the plan, call edit_plan, then explain the trade-off using
+the result (what moved, what got dropped and why). Ask one short question if the request is unclear.
+
+{tools}
+Trip summary:
+{summary}
+
+Conversation so far:
+{conversation}
+
+Tool results so far in this turn:
+{results}
+
+Respond with JSON only: {{"tool": ..., "args": ...}} or {{"reply": ...}}"""
+
+
+def trip_summary(plan: dict) -> str:
+    lines = [f"{plan['title']}, {plan['dates']['start']} to {plan['dates']['end']}, "
+             f"budget {plan['budget']['currency']} {plan['budget']['total']} of {plan['budget']['max']} per person."]
+    for d in plan["days"]:
+        stops = ", ".join(f"{i['start']} {i['place']['name']} [{i['place']['id']}]" for i in d["items"] if i["type"] == "place")
+        lines.append(f"Day {d['day']} ({d['weekday']}, {d['city']}, {d['weather']['condition']}): {stops or 'free day'}")
+    return "\n".join(lines)
+
+
+def _scrub(o: dict, pid: str) -> None:
+    o["excluded"] = [x for x in o.get("excluded", []) if x != pid]
+    o["must_include"] = [x for x in o.get("must_include", []) if x != pid]
+    for key in ("pinned", "day_orders"):
+        o[key] = {k: [x for x in v if x != pid] for k, v in o.get(key, {}).items()}
+
+
+def apply_ops(request: dict, ops: list[dict]) -> dict:
+    """Translate agent ops into the same overrides the UI uses."""
+    req = json.loads(json.dumps(request))
+    o = req.setdefault("overrides", {})
+    for op in ops:
+        kind = op.get("op")
+        day = str(int(op.get("day", 0)))
+        if kind == "remove":
+            _scrub(o, op["place_id"])
+            o.setdefault("excluded", []).append(op["place_id"])
+        elif kind in ("add", "move"):
+            _scrub(o, op["place_id"])
+            o.setdefault("pinned", {}).setdefault(day, []).append(op["place_id"])
+            o.get("day_orders", {}).pop(day, None)
+        elif kind == "meals":
+            o.setdefault("meals_by_day", {})[day] = [m for m in op.get("meals", []) if m in ("breakfast", "lunch", "dinner", "cafe")]
+        elif kind == "swap_restaurant":
+            o.setdefault("swap_restaurants", {})[f"{day}:{op['meal']}"] = op["restaurant_id"]
+        elif kind in ("late", "tired", "rain"):
+            live = o.setdefault("live", {}).setdefault(day, {"now": op.get("now", "13:00")})
+            live["now"] = op.get("now", live.get("now", "13:00"))
+            if kind == "late":
+                live["late"] = int(op.get("minutes", 60))
+            else:
+                live[kind] = True
+        else:
+            raise ValueError(f"unknown op {kind}")
+    return req
+
+
+def diff(before: dict, after: dict) -> dict:
+    def ids(p):
+        return {(d["day"], i["place"]["id"]): i["place"]["name"] for d in p["days"] for i in d["items"] if i["type"] == "place"}
+    b, a = ids(before), ids(after)
+    names_b = {pid: n for (_, pid), n in b.items()}
+    names_a = {pid: n for (_, pid), n in a.items()}
+    return {
+        "added": sorted({names_a[p] for (_, p) in a if p not in names_b}),
+        "removed": sorted({names_b[p] for (_, p) in b if p not in names_a}),
+        "moved": sorted({names_a[p] for (d, p) in a if p in names_b and (d, p) not in b}),
+        "unplaced": [u["name"] + ": " + u["reason"] for d in after["days"] for u in d.get("unplaced", [])],
+        "budget_total": after["budget"]["total"], "status": after["status"],
+    }
+
+
+async def run_tool(name: str, args: dict, state: dict, city_places) -> dict:
+    plan = state["plan"]
+    if name == "get_day":
+        d = plan["days"][int(args.get("day", 0))]
+        return {"day": d["day"], "city": d["city"], "items": [
+            {"start": i["start"], "type": i["type"], "name": (i.get("place") or i.get("restaurant") or {}).get("name"),
+             "id": (i.get("place") or i.get("restaurant") or {}).get("id")} for i in d["items"] if i["type"] != "travel"],
+            "meals": d["meals"], "start": d["start"], "end": d["end"]}
+    if name == "weather":
+        d = plan["days"][int(args.get("day", 0))]
+        return {"day": d["day"], **d["weather"], "sunrise": d["sunrise"], "sunset": d["sunset"]}
+    if name == "find_places":
+        city = str(args.get("city", "")).lower()
+        cid = next((c["id"] for c in plan["cities"] if c["name"].lower() == city or c["id"] == city), plan["cities"][0]["id"])
+        places, rests, _ = await city_places(cid)
+        planned = {i["place"]["id"] for d in plan["days"] for i in d["items"] if i["type"] == "place"}
+        theme = args.get("theme")
+        out = [p for p in places if p["id"] not in planned
+               and (not theme or p.get("themes", {}).get(theme, 0) >= 0.5)
+               and (args.get("indoor") is None or bool(p.get("indoor")) == bool(args["indoor"]))]
+        return {"places": [{"id": p["id"], "name": p["name"], "category": p.get("category"),
+                            "indoor": p.get("indoor"), "hours": p.get("hours")} for p in out[:8]],
+                "restaurants": [{"id": r["id"], "name": r["name"], "meals": r.get("meals")} for r in rests[:6]]}
+    if name == "travel_time":
+        pts = {i["place"]["id"]: (i["place"]["lat"], i["place"]["lng"]) for d in plan["days"]
+               for i in d["items"] if i["type"] == "place"}
+        a, b = pts.get(args.get("from_id")), pts.get(args.get("to_id"))
+        if not a or not b:
+            return {"error": "Both places must be in the plan."}
+        return {"minutes": leg_minutes_estimate(a, b, state["request"].get("transport", "cab")), "estimate": True}
+    if name == "edit_plan":
+        new_req = apply_ops(state["request"], args.get("ops", []))
+        new_plan = await plan_trip(TripRequest(**new_req), plan["id"])
+        change = diff(plan, new_plan)
+        state.update(request=new_req, plan=new_plan, changed=True)
+        return change
+    return {"error": f"unknown tool {name}"}
+
+
+async def chat(llm: LLMProvider, request: dict, plan: dict, messages: list[dict], city_places) -> dict:
+    state = {"request": request, "plan": plan, "changed": False}
+    convo = "\n".join(f"{m['role']}: {m['text']}" for m in messages[-8:])
+    results: list[str] = []
+    for _ in range(MAX_STEPS):
+        out = await llm.generate_json(PROMPT.format(tools=TOOLS_DOC, summary=trip_summary(state["plan"]),
+                                                    conversation=convo, results="\n".join(results) or "(none)"))
+        if isinstance(out, dict) and out.get("reply"):
+            return {"reply": str(out["reply"])[:800], "changed": state["changed"],
+                    "plan": state["plan"] if state["changed"] else None,
+                    "request": state["request"] if state["changed"] else None,
+                    "tools_used": [r.split(" ", 1)[0] for r in results]}
+        if not isinstance(out, dict) or "tool" not in out:
+            break
+        try:
+            res = await run_tool(out["tool"], out.get("args") or {}, state, city_places)
+        except Exception as exc:  # bad ids, impossible ops - tell the model and let it recover
+            res = {"error": str(exc)[:200]}
+        results.append(f"{out['tool']} {json.dumps(out.get('args'))[:200]} -> {json.dumps(res)[:1500]}")
+    return {"reply": "Sorry, I got a bit lost there. Could you say that another way?", "changed": state["changed"],
+            "plan": state["plan"] if state["changed"] else None,
+            "request": state["request"] if state["changed"] else None, "tools_used": []}

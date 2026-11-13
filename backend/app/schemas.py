@@ -15,6 +15,21 @@ Tier = Literal["budget", "mid", "nice"]
 Meal = Literal["breakfast", "lunch", "dinner", "cafe"]
 
 
+class DoneItem(BaseModel):
+    id: str
+    start: int   # minutes after midnight (local)
+    end: int
+
+
+class LiveState(BaseModel):
+    """'We're on the trip right now' adjustments for one day."""
+    now: str = "13:00"            # local time HH:MM
+    late: int = Field(default=0, ge=0, le=600)   # running this many minutes late
+    tired: bool = False           # take it easy for the rest of the day
+    rain: bool = False            # it's raining now: indoor only
+    done: list[DoneItem] = Field(default_factory=list)   # stops already visited today
+
+
 class Overrides(BaseModel):
     """User edits applied on top of the optimizer."""
     excluded: list[str] = Field(default_factory=list)          # removed place ids
@@ -23,6 +38,7 @@ class Overrides(BaseModel):
     day_orders: dict[int, list[str]] = Field(default_factory=dict)  # trip day -> manual order (frozen)
     meals_by_day: dict[int, list[Meal]] = Field(default_factory=dict)
     swap_restaurants: dict[str, str] = Field(default_factory=dict)  # "day:meal" -> restaurant id
+    live: dict[int, LiveState] = Field(default_factory=dict)  # trip day -> live replanning state
 
 
 class TripRequest(BaseModel):

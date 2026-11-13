@@ -71,6 +71,21 @@ two places 90 minutes apart scheduled 30 minutes apart, a budget that quietly do
 |---|---|---|
 | ![Options](docs/screenshots/group-options.png) | ![Budget](docs/screenshots/group-budget-mobile.png) | ![Locked](docs/screenshots/group-locked.png) |
 
+### Fun and creative features (Phase 3)
+
+- **Surprise slot**: one optional wildcard per day from *outside* your themes, near that day's route
+- **Plan B**: a complete indoor version of each day (solved by the same optimizer), one tap to switch
+- **Swap**: every stop offers 3 similar, open, nearby alternatives; swapping re-optimises the rest of the day
+- **Vibe from pictures**: upload 3-5 photos; Gemini vision turns them into theme hearts you can adjust
+- **What's on**: recurring festivals, events and markets in your dates, clearly labelled unverified
+- **Live replanning**: "running 2 hours late", "too tired", "it's raining" - finished stops are kept, the rest of the day is re-solved
+- **Story mode**: the itinerary as a short, shareable travel story
+- **Chat agent**: a tool-using assistant (get_day, weather, find_places, travel_time, edit_plan). It can only change the trip through the optimizer, so every answer stays feasible, and it explains what moved or got dropped
+
+| Extras on a rainy day | Story mode |
+|---|---|
+| ![Extras](docs/screenshots/extras.png) | ![Story](docs/screenshots/story.png) |
+
 | Planning | Itinerary | Mobile |
 |---|---|---|
 | ![Vibe step](docs/screenshots/vibe.png) | ![Trip](docs/screenshots/bangkok.png) | ![Mobile](docs/screenshots/trip-mobile.png) |
@@ -142,7 +157,6 @@ Wikipedia, credited on each image. Demo data (hours, prices) is hand-curated and
 
 ## Roadmap
 
-- **Phase 3** - surprise slot, Plan B for rain, swap cards, vibe-from-pictures, what's on, live replanning, story mode, chat agent
 - **Phase 4** - cute trip-map posters, "play my day" animation, evaluation harness vs an LLM-only planner
 
 ---

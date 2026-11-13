@@ -20,6 +20,7 @@ export interface TimelineActions {
   reorder: (ids: string[]) => void
   toggleMeal: (meal: Meal, on: boolean) => void
   swapRestaurant: (meal: Meal, restaurantId: string) => void
+  swapPlace: (oldId: string, newId: string) => void
 }
 
 function Thumb({ wiki, category }: { wiki: string | null; category: string }) {
@@ -53,7 +54,7 @@ function PlaceCard({ it, n, day, dayCount, locked, actions, active, onHover }: {
       style={{ transform: CSS.Transform.toString(transform), transition }}
       id={`item-${p.id}`}
       onMouseEnter={() => onHover(p.id)} onMouseLeave={() => onHover(null)}
-      className={clsx('relative sticker p-3 sm:p-4 bg-card', isDragging && 'z-10 shadow-[var(--shadow-lift)] rotate-1', active && 'ring-4 ring-marigold/60')}
+      className={clsx('relative sticker p-3 sm:p-4 bg-card', isDragging && 'z-10 shadow-[var(--shadow-lift)] rotate-1', active && 'ring-4 ring-marigold/60', it.done && 'opacity-60')}
     >
       <div className="flex gap-3">
         <button {...attributes} {...listeners} aria-label={`Drag to reorder ${p.name}`}
@@ -81,6 +82,16 @@ function PlaceCard({ it, n, day, dayCount, locked, actions, active, onHover }: {
                       onClick={() => { setMenu(false); actions.toggleLock(p.id, !locked) }}>
                       {locked ? <LockOpen size={15} /> : <Lock size={15} />}{locked ? 'Unlock (let us move it)' : 'Lock to this day'}
                     </button>
+                    {(it.alternatives?.length ?? 0) > 0 && (
+                      <div className="px-3 py-2">
+                        <label className="text-ink-soft text-xs block mb-1" htmlFor={`sw-${p.id}`}>Swap for something similar</label>
+                        <select id={`sw-${p.id}`} defaultValue="" className="w-full rounded-lg border-2 border-ink/20 bg-card px-2 py-1"
+                          onChange={(e) => { if (e.target.value) { setMenu(false); actions.swapPlace(p.id, e.target.value) } }}>
+                          <option value="" disabled>Pick an alternative</option>
+                          {it.alternatives!.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                        </select>
+                      </div>
+                    )}
                     {dayCount > 1 && (
                       <div className="px-3 py-2">
                         <label className="text-ink-soft text-xs block mb-1" htmlFor={`mv-${p.id}`}>Move to</label>
@@ -102,6 +113,7 @@ function PlaceCard({ it, n, day, dayCount, locked, actions, active, onHover }: {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm">
             <span>{p.cost ? money(p.cost, p.currency) : 'Free'}</span>
             <span className="text-ink-faint">{duration(p.duration)}</span>
+            {it.done && <span className="font-semibold text-teal">Done ✓</span>}
             {locked && <span className="inline-flex items-center gap-1 text-teal font-semibold"><Lock size={13} />Locked</span>}
             {!p.hours_verified && <span className="text-ink-faint">Hours unverified</span>}
             <a href={p.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline decoration-marigold decoration-2 underline-offset-4">

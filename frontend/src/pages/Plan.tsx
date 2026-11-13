@@ -196,6 +196,48 @@ function WhenStep({ meta, d, set }: { meta: Meta; d: TripRequest; set: (p: Parti
 
 /* ------------------------------------------------------------ step 3: vibe */
 type VibeFields = { themes: Record<string, number>; avoid: string[]; niche: number }
+
+/** Upload 3-5 inspiration photos; Gemini reads the vibe and pre-fills the hearts. */
+function VibeFromPhotos({ onThemes }: { onThemes: (t: Record<string, number>) => void }) {
+  const [state, setState] = useState<'idle' | 'reading' | 'done' | 'error'>('idle')
+  const [note, setNote] = useState<string | null>(null)
+  const [thumbs, setThumbs] = useState<string[]>([])
+  const pick = async (files: FileList | null) => {
+    if (!files?.length) return
+    const list = Array.from(files).filter((f) => f.type.startsWith('image/')).slice(0, 5)
+    setThumbs(list.map((f) => URL.createObjectURL(f)))
+    setState('reading')
+    setNote(null)
+    try {
+      const { downscale } = await import('../lib/images')
+      const imgs = await Promise.all(list.map((f) => downscale(f)))
+      const r = await api.vibe(imgs)
+      if (!Object.keys(r.themes).length) throw new Error("Couldn't spot a clear vibe - try more varied photos.")
+      onThemes(r.themes)
+      setNote(r.summary)
+      setState('done')
+    } catch (e) {
+      setNote((e as Error).message)
+      setState('error')
+    }
+  }
+  return (
+    <div className="rounded-2xl border-2 border-dashed border-ink/30 bg-card/60 p-4 flex flex-wrap items-center gap-4">
+      <label className="cursor-pointer">
+        <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => pick(e.target.files)} />
+        <span className="inline-flex items-center gap-2 rounded-xl border-2 border-ink bg-card px-4 py-2 font-bold shadow-[2px_3px_0_#22306b33] hover:bg-paper-deep">
+          📷 {state === 'reading' ? 'Reading the vibe…' : 'Show us 3-5 photos you love'}
+        </span>
+      </label>
+      {thumbs.length > 0 && (
+        <div className="flex -space-x-3">{thumbs.map((t) => <img key={t} src={t} alt="" className="w-11 h-11 rounded-lg object-cover border-2 border-card rotate-3 first:-rotate-3" />)}</div>
+      )}
+      <p className={clsx('text-sm flex-1 min-w-48', state === 'error' ? 'text-rose font-semibold' : 'text-ink-soft')}>
+        {note ?? 'Pinterest saves, old trip pics, anything. We set the hearts for you; tweak them after. Avoid photos of people.'}
+      </p>
+    </div>
+  )
+}
 export function VibeStep({ meta, d, set }: { meta: Pick<Meta, 'themes' | 'avoid'>; d: VibeFields; set: (p: Partial<VibeFields>) => void }) {
   const setTheme = (k: string, v: number) => {
     const next = { ...d.themes }
@@ -206,7 +248,8 @@ export function VibeStep({ meta, d, set }: { meta: Pick<Meta, 'themes' | 'avoid'
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-bold text-lg">What makes a trip great for you?</h2>
+        <VibeFromPhotos onThemes={(t) => set({ themes: t })} />
+        <h2 className="font-bold text-lg mt-6">What makes a trip great for you?</h2>
         <p className="text-sm text-ink-soft mb-4">Tap a card, then give it hearts. More hearts, more of it in your plan.</p>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {Object.entries(meta.themes).map(([k, label], i) => {

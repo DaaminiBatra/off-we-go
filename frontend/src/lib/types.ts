@@ -2,6 +2,8 @@ export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'cafe'
 export type Pace = 'relaxed' | 'balanced' | 'packed'
 export type Tier = 'budget' | 'mid' | 'nice'
 
+export interface LiveState { now: string; late?: number; tired?: boolean; rain?: boolean; done?: { id: string; start: number; end: number }[] }
+
 export interface Overrides {
   excluded: string[]
   must_include: string[]
@@ -9,6 +11,7 @@ export interface Overrides {
   day_orders: Record<number, string[]>
   meals_by_day: Record<number, Meal[]>
   swap_restaurants: Record<string, string>
+  live?: Record<number, LiveState>
 }
 
 export interface TripRequest {
@@ -50,7 +53,7 @@ export interface Restaurant {
 
 export type DayItem =
   | { type: 'travel'; mode: string; minutes: number; km: number; start: string; estimate: boolean; cost: number }
-  | { type: 'place'; start: string; end: string; start_min: number; place: PublicPlace; why: string[]; warnings: string[] }
+  | { type: 'place'; start: string; end: string; start_min: number; place: PublicPlace; why: string[]; warnings: string[]; alternatives?: PublicPlace[]; done?: boolean }
   | { type: 'meal'; meal: Meal; label: string; start: string; end: string; start_min: number; restaurant: Restaurant; warnings: string[] }
 
 export interface Leg {
@@ -67,6 +70,8 @@ export interface Day {
   geometry: [number, number][] | null; route_estimated: boolean; maps_route_urls: string[]
   spend_local: Record<string, number>; spend_home: Record<string, number>; why: string[]
   unplaced: { id: string; name: string; reason: string }[]
+  surprise?: { place: PublicPlace; reason: string } | null
+  plan_b?: { kind: string; note: string; items: { start: string; end: string; type: string; id: string; name: string; meal: string | null }[] } | null
 }
 
 export interface Plan {

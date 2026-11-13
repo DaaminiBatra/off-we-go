@@ -1,10 +1,11 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Link2, Navigation, Plus, RotateCcw, X } from 'lucide-react'
+import { BookOpen, Check, Link2, Navigation, Plus, RotateCcw, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Mountains, RouteDivider } from '../components/doodles'
 import BudgetPanel from '../components/trip/BudgetPanel'
+import { ChatButton, ChatDrawer, LivePanel, PlanB, StoryModal, SurpriseCard, WhatsOn } from '../components/trip/Extras'
 import Timeline, { type TimelineActions } from '../components/trip/Timeline'
 import { Button, Chip, Note } from '../components/ui'
 import { api } from '../lib/api'
@@ -27,6 +28,8 @@ function scrub(o: Overrides, id: string) {
   for (const k of Object.keys(o.pinned)) o.pinned[+k] = o.pinned[+k].filter((x) => x !== id)
   for (const k of Object.keys(o.day_orders)) o.day_orders[+k] = o.day_orders[+k].filter((x) => x !== id)
 }
+
+const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
 
 function Toast({ msg, onClose }: { msg: string; onClose: () => void }) {
   useEffect(() => { const t = setTimeout(onClose, 5000); return () => clearTimeout(t) }, [msg, onClose])
@@ -85,6 +88,8 @@ export default function TripPage() {
   const [notFound, setNotFound] = useState<string | null>(null)
   const [restaurants, setRestaurants] = useState<Record<string, Restaurant[]>>({})
   const [copied, setCopied] = useState(false)
+  const [storyOpen, setStoryOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
 
   useEffect(() => {
     if (!id || current?.plan.id === id) return
@@ -160,7 +165,22 @@ export default function TripPage() {
       r.overrides.meals_by_day[d] = on ? [...new Set([...cur, meal])] : cur.filter((m) => m !== meal)
     }, (p) => { if (!on) p.days[d].items = p.days[d].items.filter((i) => !(i.type === 'meal' && i.meal === meal)) }),
     swapRestaurant: (meal, rid) => edit((r) => { r.overrides.swap_restaurants[`${d}:${meal}`] = rid }, undefined, 'Swapped.'),
+    swapPlace: (oldId, newId) => edit((r) => {
+      scrub(r.overrides, oldId); scrub(r.overrides, newId)
+      r.overrides.excluded.push(oldId)
+      ;(r.overrides.pinned[d] ??= []).push(newId)
+      delete r.overrides.day_orders[d]
+    }, undefined, 'Swapped, and the rest of the day was re-optimised.'),
   }
+
+  /** Live replanning: stops that finished before "now" count as done; the rest is re-solved. */
+  const replan = (st: { now: string; late?: number; tired?: boolean; rain?: boolean }, msg: string) => edit((r) => {
+    const nowMin = toMin(st.now)
+    const done = day.items.flatMap((i) => i.type === 'place' && i.start_min + i.place.duration <= nowMin
+      ? [{ id: i.place.id, start: i.start_min, end: i.start_min + i.place.duration }] : [])
+    r.overrides.live = { ...(r.overrides.live ?? {}), [d]: { ...st, done } }
+    delete r.overrides.day_orders[d]
+  }, undefined, msg)
 
   const doUndo = async () => {
     const prev = undo()
@@ -194,6 +214,7 @@ export default function TripPage() {
         <div className="flex gap-2">
           <Button variant="soft" size="sm" onClick={doUndo} disabled={!history.length || pending}><RotateCcw size={15} />Undo</Button>
           <Button variant="soft" size="sm" onClick={share}>{copied ? <Check size={15} /> : <Link2 size={15} />}{copied ? 'Copied' : 'Share'}</Button>
+          <Button variant="soft" size="sm" onClick={() => setStoryOpen(true)}><BookOpen size={15} />Story mode</Button>
         </div>
       </div>
 
@@ -258,6 +279,12 @@ export default function TripPage() {
               onHover={setActiveId} />
           </div>
 
+          <div className="mt-5 space-y-3">
+            <SurpriseCard day={day} onAdd={(pid) => edit((r) => { scrub(r.overrides, pid); (r.overrides.pinned[d] ??= []).push(pid) }, undefined, 'Surprise added!')} />
+            <PlanB day={day} onUse={() => replan({ now: day.start, rain: true }, 'Switched today to the indoor Plan B.')} />
+            <LivePanel day={day} busy={pending} onReplan={(st) => replan(st, st.rain ? 'Rest of today is now indoors.' : st.tired ? 'Taking it easy: the rest of today is lighter.' : 'Pushed back and re-planned the rest of today.')} />
+          </div>
+
           {day.maps_route_urls.length > 0 && (
             <div className="mt-5 flex flex-wrap gap-2">
               {day.maps_route_urls.map((u, i) => (
@@ -279,9 +306,9 @@ export default function TripPage() {
               }} />
             </Suspense>
           </div>
-          <div className="hidden lg:block"><BudgetPanel plan={plan} /></div>
+          <div className="hidden lg:block space-y-6"><BudgetPanel plan={plan} /><WhatsOn plan={plan} /></div>
         </aside>
-        <div className="lg:hidden"><BudgetPanel plan={plan} /></div>
+        <div className="lg:hidden space-y-6"><BudgetPanel plan={plan} /><WhatsOn plan={plan} /></div>
       </div>
 
       <RouteDivider className="mt-14 block" />
@@ -295,6 +322,12 @@ export default function TripPage() {
           onAdd={(pid) => { setAdding(false); edit((r) => { scrub(r.overrides, pid); (r.overrides.pinned[d] ??= []).push(pid) }, undefined, `Added to Day ${d + 1}.`) }} />}
       </AnimatePresence>
       <AnimatePresence>{toast && <Toast msg={toast} onClose={() => setToast(null)} />}</AnimatePresence>
+      <AnimatePresence>{storyOpen && <StoryModal plan={plan} onClose={() => setStoryOpen(false)} />}</AnimatePresence>
+      {!chatOpen && <ChatButton onClick={() => setChatOpen(true)} />}
+      <AnimatePresence>
+        {chatOpen && <ChatDrawer plan={plan} onClose={() => setChatOpen(false)}
+          onPlan={(p, r) => { push({ request: r as TripRequest, plan: p }); setToast('Plan updated by the assistant. Undo if you prefer the old one.') }} />}
+      </AnimatePresence>
       {pending && <div className="fixed top-0 inset-x-0 h-1 bg-marigold animate-pulse z-50" aria-label="Updating plan" />}
     </main>
   )

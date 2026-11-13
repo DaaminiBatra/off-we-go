@@ -23,6 +23,7 @@ from ..providers.routing import (effective_mode, leg_km, leg_minutes_estimate,
                                  route_geometry, travel_matrix)
 from ..providers.weather import daily_weather
 from ..schemas import TripRequest
+from .geo import haversine_km
 from .hours import fmt_minutes, intervals_on, parse_opening_hours
 from .intercity import arrival_local, leg_estimate
 from .maps_links import place_url, restaurants_near_url, route_urls
@@ -209,6 +210,7 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
         budget_notes = _budget_suggestions(req, intercity_home, stay_home, min_meal_home, home)
 
     # ---- per-city optimisation
+    done_ids = {di.id for lv in ov.live.values() for di in lv.done}
     days_out: list[dict] = []
     left_out: list[dict] = []
     trip_day = 0
@@ -260,17 +262,28 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
                 # head home in the evening; long journeys home end the last day earlier
                 end = min(end, 1110 if return_leg["minutes"] > 360 else 1260)
                 return_leg["day"] = td
+            live = ov.live.get(td)
+            day_wx = wx[k]
+            day_max_act, day_max_hi = max_act, max_hi
+            if live:
+                hh, mm = (int(x) for x in live.now.split(":")[:2])
+                last_done = max((di.end for di in live.done), default=0)
+                start = max(start, hh * 60 + mm + live.late, last_done)
+                if live.rain:
+                    day_wx = {**wx[k], "condition": "rain", "source": "live"}
+                if live.tired:
+                    day_max_act, day_max_hi = 1, 0
             if start >= end:  # e.g. arriving late at night: nothing to plan that day
                 start = end
             meals = ov.meals_by_day.get(td, req.meals_default)
             meal_windows = [(m, c["cinfo"]["meal_times"][m]) for m in meals
                             if c["cinfo"]["meal_times"][m][1] >= start and c["cinfo"]["meal_times"][m][0] <= end]
-            ctx = DayContext(index=k, trip_day=td, weekday=d.weekday(), weather=wx[k],
+            ctx = DayContext(index=k, trip_day=td, weekday=d.weekday(), weather=day_wx,
                              sunrise=rise, sunset=sset, start=start, end=end,
-                             max_activities=max_act if start < end - 120 else 0,
+                             max_activities=day_max_act if start < end - 120 else 0,
                              meals=meal_windows,
                              budget_cap=max(0.0, flex_local_per_day - local_transport_reserve),
-                             max_high_effort=max_hi)
+                             max_high_effort=day_max_hi)
             day_ctxs.append(ctx)
             if td in ov.day_orders:
                 frozen[k] = ov.day_orders[td]
@@ -280,7 +293,7 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
         frozen_ids = {pid for ids in frozen.values() for pid in ids}
         by_id = {p["id"]: p for p in cd["places"]}
         block_days = {ctx.trip_day for ctx in day_ctxs}
-        cand_places = [p for p in cd["places"][:28] if p["score"] >= 0.06]
+        cand_places = [p for p in cd["places"][:28] if p["score"] >= 0.06 and p["id"] not in done_ids]
         for pid in list(ov.must_include) + list(pinned_map):
             if pid in by_id and by_id[pid] not in cand_places:
                 cand_places.append(by_id[pid])
@@ -332,7 +345,15 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
         _diversify_restaurants([res_by_day[ctx.trip_day] for ctx in day_ctxs], cd["rests"],
                                day_ctxs, travel_fn, ov.swap_restaurants, all_rests)
 
+        # live days: stops already done stay at the top of the day, greyed out
+        for ctx in day_ctxs:
+            lv = ov.live.get(ctx.trip_day)
+            if lv and lv.done:
+                past = [Visit("place", by_id[di.id], di.start, di.end) for di in lv.done if di.id in by_id]
+                res_by_day[ctx.trip_day].visits = past + res_by_day[ctx.trip_day].visits
+
         planned_now = {v.ref["id"] for r in res_by_day.values() for v in r.visits if v.kind == "place"}
+        pool = [p for p in cd["places"] if p["id"] not in planned_now and p["id"] not in done_ids]
         planned_ids = set()
         for ctx in day_ctxs:
             r = res_by_day[ctx.trip_day]
@@ -340,7 +361,17 @@ async def plan_trip(req: TripRequest, trip_id: str | None = None) -> dict:
                                    approx, arrive_leg if ctx.index == 0 else None,
                                    return_leg if ctx.index == n_days - 1 else None,
                                    frozen=ctx.index in frozen, group=group,
-                                   date=block_dates[ctx.index])
+                                   date=block_dates[ctx.index], done_ids=done_ids)
+            day_places = [v.ref for v in res_by_day[ctx.trip_day].visits if v.kind == "place"]
+            for it in day["items"]:
+                if it["type"] == "place":
+                    it["alternatives"] = [_public_place(a, weights, c) for a in
+                                          _alternatives(by_id.get(it["place"]["id"], {}), pool, ctx)]
+            sp = _surprise(day_places, pool, ctx, weights)
+            day["surprise"] = sp and {"place": _public_place(sp, weights, c),
+                                      "reason": _surprise_reason(sp, weights)}
+            other_days = planned_now - {p["id"] for p in day_places}
+            day["plan_b"] = _plan_b(ctx, cand_places + pool, other_days, cd["rests"], hotel, travel_fn)
             planned_ids.update(s["place"]["id"] for s in day["items"] if s["type"] == "place")
             day["unplaced"] = []
             for pid in ov.pinned.get(ctx.trip_day, []):
@@ -516,7 +547,7 @@ def _diversify_restaurants(results: list[DayResult], rests: list[dict], ctxs: li
 
 async def _build_day(ctx: DayContext, res: DayResult, city: dict, req: TripRequest, weights: dict,
                      hotel, travel_fn, rates, home, approx: bool, arrive_leg, return_leg, *,
-                     frozen: bool, group: int, date: dt.date) -> dict:
+                     frozen: bool, group: int, date: dt.date, done_ids: set[str] = frozenset()) -> dict:
     cur = city["currency"]
     items: list[dict] = []
     spend_local = {"food": 0.0, "activities": 0.0, "local_transport": 0.0}
@@ -553,6 +584,7 @@ async def _build_day(ctx: DayContext, res: DayResult, city: dict, req: TripReque
             spend_local["activities"] += float(p.get("cost") or 0)
             items.append({"type": "place", "start": fmt_minutes(arrive), "end": fmt_minutes(arrive + stay),
                           "start_min": arrive, "place": _public_place(p, weights, city),
+                          "done": p["id"] in done_ids,
                           "why": _why_place(p, arrive, ctx, weights, req, tmin, frozen),
                           "warnings": warnings})
         else:
@@ -680,3 +712,73 @@ def _budget_suggestions(req: TripRequest, intercity: float, stay: float, min_foo
         tips.append(f"Try {req.days - 1} days instead of {req.days}.")
     tips.append(f"Or raise the budget to about {cur} {fxp.round_money(need * 1.15, cur):,}.")
     return tips
+
+
+# --------------------------------------------------------------------- Phase 3 extras
+def _open_on(p: dict, weekday: int) -> bool:
+    return bool(intervals_on(parse_opening_hours(p.get("hours")), weekday))
+
+
+def _alternatives(p: dict, pool: list[dict], ctx: DayContext, n: int = 3) -> list[dict]:
+    """Swap candidates: similar kind of place, open that day, not too far away."""
+    if not p:
+        return []
+    top = {k for k, v in p.get("themes", {}).items() if v >= 0.6}
+
+    def key(x):
+        shared = len(top & {k for k, v in x.get("themes", {}).items() if v >= 0.6})
+        same_cat = x.get("category") == p.get("category")
+        km = haversine_km(p["lat"], p["lng"], x["lat"], x["lng"])
+        return (-(shared + same_cat), km, -x.get("score", 0))
+
+    ok = [x for x in pool if _open_on(x, ctx.weekday) and haversine_km(p["lat"], p["lng"], x["lat"], x["lng"]) < 25]
+    return sorted(ok, key=key)[:n]
+
+
+def _surprise(day_places: list[dict], pool: list[dict], ctx: DayContext, weights: dict) -> dict | None:
+    """One optional wildcard from OUTSIDE the themes you picked - a nudge to try something new."""
+    if not day_places:
+        return None
+    loved = {k for k, w in weights.items() if w >= 3}
+    clat = sum(p["lat"] for p in day_places) / len(day_places)
+    clng = sum(p["lng"] for p in day_places) / len(day_places)
+    picks = []
+    for x in pool:
+        themes = x.get("themes", {})
+        main = max(themes, key=themes.get) if themes else ""
+        if main in loved or not _open_on(x, ctx.weekday):
+            continue
+        if ctx.weather.get("condition") == "rain" and not x.get("indoor"):
+            continue
+        km = haversine_km(clat, clng, x["lat"], x["lng"])
+        picks.append((km - 3 * x.get("popularity", 0.5), x))
+    return min(picks, key=lambda t: t[0])[1] if picks else None
+
+
+def _surprise_reason(p: dict, weights: dict) -> str:
+    themes = p.get("themes", {})
+    main = max(themes, key=themes.get) if themes else "quirky"
+    from .scoring import THEME_SHORT
+    return f"Not your usual pick: a dose of {THEME_SHORT.get(main, main)}, close to today's route. Totally optional."
+
+
+def _plan_b(ctx: DayContext, candidates: list[dict], used_elsewhere: set[str], rests: list[dict],
+            hotel, travel_fn) -> dict | None:
+    """A complete indoor backup for the same day, in case of rain (or a scorcher)."""
+    if ctx.weather.get("condition") == "rain" or ctx.max_activities == 0:
+        return None
+    seen, indoor = set(), []
+    for p in candidates:
+        if p.get("indoor") and p["id"] not in used_elsewhere and p["id"] not in seen:
+            seen.add(p["id"])
+            indoor.append(Candidate(p, max(p.get("score", 0.1), 0.1)))
+    if not indoor:
+        return {"kind": "rain", "items": [], "note": "Few indoor sights here - a café-hopping, slow day is your Plan B."}
+    import copy as _copy
+    bctx = _copy.copy(ctx)
+    bctx.index, bctx.weather = 0, {**ctx.weather, "condition": "rain"}
+    res = solve_city(indoor, rests, [bctx], hotel, travel_fn, time_limit_s=1.0)[0]
+    items = [{"start": fmt_minutes(v.arrive), "end": fmt_minutes(v.depart), "type": v.kind,
+              "id": v.ref["id"], "name": v.ref["name"], "meal": v.meal} for v in res.visits]
+    return {"kind": "rain", "items": items,
+            "note": "If it pours, swap to this all-indoor version of the day."}
